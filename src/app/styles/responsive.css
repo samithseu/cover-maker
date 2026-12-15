@@ -1,0 +1,130 @@
+@media (max-width: 959px) {
+  html {
+    scroll-padding-top: calc(min(38dvh, 22rem) + 0.75rem);
+  }
+
+  body {
+    scroll-padding-top: calc(min(38dvh, 22rem) + 0.75rem);
+  }
+
+  .app-shell {
+    height: auto;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .preview-pane {
+    order: -1;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    width: 100%;
+    height: min(38dvh, 22rem);
+    padding-top: env(safe-area-inset-top);
+    background: var(--page);
+    border-bottom: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-soft);
+  }
+
+  .cover-container {
+    height: 100%;
+    gap: 0.25rem;
+    padding: 0.35rem 1rem 0.5rem;
+    overflow: hidden;
+  }
+
+  .preview-messages {
+    min-height: 1.4rem;
+    gap: 0.15rem;
+  }
+
+  .preview-status {
+    font-size: 0.85rem;
+    line-height: 1.25;
+    min-height: 1.25em;
+  }
+
+  .preview-error {
+    font-size: 0.8rem;
+    padding: 0.35em 0.6em;
+    max-width: 100%;
+  }
+
+  .preview-placeholder {
+    width: 100%;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .cover-preview-image {
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  .controls-pane {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0 0 env(safe-area-inset-bottom);
+    border-right: none;
+  }
+
+  .input-form {
+    margin-block: 0;
+    border-radius: 0;
+    box-shadow: none;
+    max-width: none;
+    padding: 1.25em;
+  }
+
+  .btn {
+    flex: 1 1 10rem;
+  }
+
+  .btn-secondary {
+    flex: 0 0 auto;
+  }
+}
+
+@supports not (scrollbar-width: thin) {
+  html::-webkit-scrollbar,
+  .controls-pane::-webkit-scrollbar,
+  .input-group textarea::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  html::-webkit-scrollbar-track,
+  .controls-pane::-webkit-scrollbar-track,
+  .input-group textarea::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+
+  html::-webkit-scrollbar-thumb,
+  .controls-pane::-webkit-scrollbar-thumb,
+  .input-group textarea::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: var(--scrollbar-thumb);
+    background-clip: padding-box;
+  }
+
+  html::-webkit-scrollbar-thumb:hover,
+  .controls-pane::-webkit-scrollbar-thumb:hover,
+  .input-group textarea::-webkit-scrollbar-thumb:hover {
+    background: var(--scrollbar-thumb-hover);
+    background-clip: padding-box;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .btn-secondary,
+  .design-field input[type='file']::file-selector-button {
+    transition: none;
+  }
+}

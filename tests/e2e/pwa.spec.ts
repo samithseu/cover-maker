@@ -1,35 +1,7 @@
-import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { APP_ORIGIN, APP_PATH, APP_URL, expect, gotoApp, test, trackPage } from './fixtures';
-
-async function waitForServiceWorkerControl(page: Parameters<typeof gotoApp>[0]): Promise<void> {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.reload();
-  await expect(page.locator('form.input-form')).toBeVisible();
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller), null, {
-    timeout: 15_000,
-  });
-}
-
-async function waitForShellCacheEntry(page: Parameters<typeof gotoApp>[0]): Promise<void> {
-  await expect
-    .poll(async () =>
-      page.evaluate(async () => {
-        const names = await caches.keys();
-        for (const name of names.filter((entry) => entry.startsWith('cover-maker-shell-'))) {
-          const cache = await caches.open(name);
-          const cached = await cache.match(location.pathname);
-          if (cached) {
-            return true;
-          }
-        }
-        return false;
-      }),
-    )
-    .toBe(true);
-}
+import { waitForServiceWorkerControl, waitForShellCacheEntry } from './helpers/cache';
+import { withDistFileMutations } from './helpers/distMutation';
 
 test.describe('PWA service worker caching', () => {
   test('registers with updateViaCache none, controls the page, and keeps requests same-origin', async ({
@@ -170,33 +142,36 @@ test.describe('PWA service worker caching', () => {
     await waitForShellCacheEntry(page);
 
     const indexPath = path.resolve('dist/index.html');
-    const originalIndex = await readFile(indexPath, 'utf8');
     const marker = `fresh-deploy-${Date.now()}`;
-    try {
-      await writeFile(
-        indexPath,
-        originalIndex.replace('</body>', `<div id="fresh-deploy-marker">${marker}</div></body>`),
-        'utf8',
-      );
-      await page.reload();
-      await expect(page.locator('form.input-form')).toBeVisible();
-      await expect(page.locator('#fresh-deploy-marker')).toHaveText(marker);
+    await withDistFileMutations(
+      [
+        {
+          filePath: indexPath,
+          mutate: (original) =>
+            original
+              .toString('utf8')
+              .replace('</body>', `<div id="fresh-deploy-marker">${marker}</div></body>`),
+        },
+      ],
+      async () => {
+        await page.reload();
+        await expect(page.locator('form.input-form')).toBeVisible();
+        await expect(page.locator('#fresh-deploy-marker')).toHaveText(marker);
 
-      const cachedShell = await page.evaluate(async () => {
-        const names = await caches.keys();
-        for (const name of names.filter((entry) => entry.startsWith('cover-maker-shell-'))) {
-          const cache = await caches.open(name);
-          const cached = await cache.match(location.pathname);
-          if (cached) {
-            return cached.text();
+        const cachedShell = await page.evaluate(async () => {
+          const names = await caches.keys();
+          for (const name of names.filter((entry) => entry.startsWith('cover-maker-shell-'))) {
+            const cache = await caches.open(name);
+            const cached = await cache.match(location.pathname);
+            if (cached) {
+              return cached.text();
+            }
           }
-        }
-        return '';
-      });
-      expect(cachedShell).toContain(marker);
-    } finally {
-      await writeFile(indexPath, originalIndex, 'utf8');
-    }
+          return '';
+        });
+        expect(cachedShell).toContain(marker);
+      },
+    );
 
     expect(tracker.externalRequests).toEqual([]);
     expect(tracker.consoleErrors).toEqual([]);
@@ -256,35 +231,40 @@ test.describe('PWA service worker caching', () => {
 
     const manifestPath = path.resolve('dist/manifest.webmanifest');
     const iconPath = path.resolve('dist/favicon-32.png');
-    const originalManifest = await readFile(manifestPath, 'utf8');
-    const originalIcon = await readFile(iconPath);
-    try {
-      const before = await page.evaluate(async () => {
-        const manifest = (await (await fetch('./manifest.webmanifest')).json()) as {
-          description: string;
-        };
-        const icon = await (await fetch('./favicon-32.png')).arrayBuffer();
-        return { description: manifest.description, iconBytes: icon.byteLength };
-      });
-
-      const marker = `fresh-metadata-${Date.now()}`;
-      const manifest = JSON.parse(originalManifest) as { description: string };
-      manifest.description = `${manifest.description} ${marker}`;
-      await writeFile(manifestPath, JSON.stringify(manifest), 'utf8');
-      await writeFile(iconPath, Buffer.concat([originalIcon, Buffer.from([1, 2, 3, 4])]));
-
-      const after = await page.evaluate(async () => {
-        const response = await fetch('./manifest.webmanifest');
-        const manifestPayload = (await response.json()) as { description: string };
-        const icon = await (await fetch('./favicon-32.png')).arrayBuffer();
-        return { description: manifestPayload.description, iconBytes: icon.byteLength };
-      });
-      expect(after.description).toContain(marker);
-      expect(after.description).not.toBe(before.description);
-      expect(after.iconBytes).toBe(before.iconBytes + 4);
-    } finally {
-      await writeFile(manifestPath, originalManifest, 'utf8');
-      await writeFile(iconPath, originalIcon);
-    }
+    const before = await page.evaluate(async () => {
+      const manifest = (await (await fetch('./manifest.webmanifest')).json()) as {
+        description: string;
+      };
+      const icon = await (await fetch('./favicon-32.png')).arrayBuffer();
+      return { description: manifest.description, iconBytes: icon.byteLength };
+    });
+    const marker = `fresh-metadata-${Date.now()}`;
+    await withDistFileMutations(
+      [
+        {
+          filePath: manifestPath,
+          mutate: (original) => {
+            const manifest = JSON.parse(original.toString('utf8')) as { description: string };
+            manifest.description = `${manifest.description} ${marker}`;
+            return JSON.stringify(manifest);
+          },
+        },
+        {
+          filePath: iconPath,
+          mutate: (original) => Buffer.concat([original, Buffer.from([1, 2, 3, 4])]),
+        },
+      ],
+      async () => {
+        const after = await page.evaluate(async () => {
+          const response = await fetch('./manifest.webmanifest');
+          const manifestPayload = (await response.json()) as { description: string };
+          const icon = await (await fetch('./favicon-32.png')).arrayBuffer();
+          return { description: manifestPayload.description, iconBytes: icon.byteLength };
+        });
+        expect(after.description).toContain(marker);
+        expect(after.description).not.toBe(before.description);
+        expect(after.iconBytes).toBe(before.iconBytes + 4);
+      },
+    );
   });
 });

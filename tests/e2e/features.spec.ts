@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { PDFDocument } from 'pdf-lib';
 import {
   downloadPdf,
   expect,
@@ -14,200 +13,17 @@ import {
   waitForPreview,
   waitForPreviewUpdate,
 } from './fixtures';
-
-const MM_TO_PT = 72 / 25.4;
-
-function seriousViolations(results: Awaited<ReturnType<AxeBuilder['analyze']>>) {
-  return results.violations.filter(
-    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-  );
-}
-
-async function pdfPageSize(bytes: Uint8Array): Promise<{
-  pageCount: number;
-  pages: Array<{ width: number; height: number }>;
-}> {
-  const pdf = await PDFDocument.load(bytes);
-  return {
-    pageCount: pdf.getPageCount(),
-    pages: pdf.getPages().map((page) => page.getSize()),
-  };
-}
-
-interface PdfTextItem {
-  str: string;
-  transform: number[];
-  height: number;
-}
-
-async function pdfTextItems(bytes: Uint8Array, pageNumber = 1): Promise<PdfTextItem[]> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const loadingTask = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useWorkerFetch: false,
-    disableFontFace: true,
-  });
-  const document = await loadingTask.promise;
-  try {
-    const page = await document.getPage(pageNumber);
-    const content = await page.getTextContent();
-    return content.items.flatMap((item) =>
-      'str' in item
-        ? [{ str: item.str, transform: Array.from(item.transform), height: item.height }]
-        : [],
-    );
-  } finally {
-    await loadingTask.destroy();
-  }
-}
-
-async function pdfHasClipOperator(bytes: Uint8Array, pageNumber = 1): Promise<boolean> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const loadingTask = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useWorkerFetch: false,
-    disableFontFace: true,
-  });
-  const document = await loadingTask.promise;
-  try {
-    const page = await document.getPage(pageNumber);
-    const operators = await page.getOperatorList();
-    const { OPS } = pdfjs;
-    return operators.fnArray.some((fn) => fn === OPS.clip || fn === OPS.eoClip);
-  } finally {
-    await loadingTask.destroy();
-  }
-}
-
-async function rightHalfIsBlank(page: Parameters<typeof trackPage>[0]): Promise<boolean> {
-  const screenshot = await page.getByTestId('cover-preview').screenshot();
-  const base64 = screenshot.toString('base64');
-  return page.evaluate(async (encoded) => {
-    const binary = atob(encoded);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.charCodeAt(index);
-    }
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }));
-    try {
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = image.naturalWidth;
-      canvas.height = image.naturalHeight;
-      const context = canvas.getContext('2d');
-      if (!context) {
-        return false;
-      }
-      context.drawImage(image, 0, 0);
-      const startX = Math.floor(canvas.width / 2) + 8;
-      const pixels = context.getImageData(startX, 0, canvas.width - startX, canvas.height).data;
-      for (let index = 0; index < pixels.length; index += 4) {
-        const red = pixels[index] ?? 0;
-        const green = pixels[index + 1] ?? 0;
-        const blue = pixels[index + 2] ?? 0;
-        if (red < 180 && green < 180 && blue < 180) {
-          return false;
-        }
-      }
-      return true;
-    } finally {
-      URL.revokeObjectURL(url);
-    }
-  }, base64);
-}
-
-async function pdfHasImageXObject(bytes: Uint8Array, pageNumber = 1): Promise<boolean> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const loadingTask = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useWorkerFetch: false,
-    disableFontFace: true,
-  });
-  const document = await loadingTask.promise;
-  try {
-    const page = await document.getPage(pageNumber);
-    const operators = await page.getOperatorList();
-    const { OPS } = pdfjs;
-    return operators.fnArray.some(
-      (fn) => fn === OPS.paintImageXObject || fn === OPS.paintInlineImageXObject,
-    );
-  } finally {
-    await loadingTask.destroy();
-  }
-}
-
-async function pdfHasFillColor(
-  bytes: Uint8Array,
-  expected: [number, number, number],
-  pageNumber = 1,
-): Promise<boolean> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
-  const loadingTask = pdfjs.getDocument({
-    data: new Uint8Array(bytes),
-    useWorkerFetch: false,
-    disableFontFace: true,
-  });
-  const document = await loadingTask.promise;
-  try {
-    const page = await document.getPage(pageNumber);
-    const operators = await page.getOperatorList();
-    const { OPS } = pdfjs;
-    return operators.fnArray.some((fn, index) => {
-      if (fn !== OPS.setFillRGBColor) {
-        return false;
-      }
-      const args = operators.argsArray[index];
-      if (!Array.isArray(args) || args.length < 1) {
-        return false;
-      }
-      const first = args[0];
-      if (typeof first === 'string' && /^#[0-9a-f]{6}$/i.test(first)) {
-        const rgb = [
-          Number.parseInt(first.slice(1, 3), 16),
-          Number.parseInt(first.slice(3, 5), 16),
-          Number.parseInt(first.slice(5, 7), 16),
-        ];
-        return expected.every((channel, channelIndex) => rgb[channelIndex] === channel);
-      }
-      if (args.length < 3) {
-        return false;
-      }
-      const raw = args.slice(0, 3).map((value) => Number(value));
-      const normalized = raw.some((value) => value > 1) ? raw.map((value) => value / 255) : raw;
-      return expected.every((channel, channelIndex) => {
-        const target = channel / 255;
-        return Math.abs((normalized[channelIndex] ?? 0) - target) < 0.02;
-      });
-    });
-  } finally {
-    await loadingTask.destroy();
-  }
-}
-
-async function cacheContents(page: Parameters<typeof trackPage>[0]): Promise<{
-  urls: string[];
-  bodies: number[][];
-}> {
-  return page.evaluate(async () => {
-    const names = await caches.keys();
-    const urls: string[] = [];
-    const bodies: number[][] = [];
-    for (const name of names) {
-      const cache = await caches.open(name);
-      for (const request of await cache.keys()) {
-        urls.push(request.url);
-        const response = await cache.match(request);
-        if (response) {
-          const buffer = await response.arrayBuffer();
-          bodies.push(Array.from(new Uint8Array(buffer).slice(0, 32)));
-        }
-      }
-    }
-    return { urls, bodies };
-  });
-}
+import { seriousViolations } from './helpers/a11y';
+import { cacheContents } from './helpers/cache';
+import {
+  MM_TO_PT,
+  pdfHasClipOperator,
+  pdfHasFillColor,
+  pdfHasImageXObject,
+  pdfPageSize,
+  pdfTextItems,
+  rightHalfIsBlank,
+} from './helpers/pdf';
 
 test.describe('cover personalization controls', () => {
   test('font size slider updates output, live preview, PDF text size, and keyboard operation', async ({

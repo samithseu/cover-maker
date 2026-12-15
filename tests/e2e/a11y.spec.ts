@@ -2,12 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { VALID_FORM, expect, fillValidForm, gotoApp, test, waitForPreview } from './fixtures';
-
-function seriousViolations(results: Awaited<ReturnType<AxeBuilder['analyze']>>) {
-  return results.violations.filter(
-    (violation) => violation.impact === 'serious' || violation.impact === 'critical',
-  );
-}
+import { seriousViolations } from './helpers/a11y';
 
 test.describe('accessibility', () => {
   for (const colorScheme of ['light', 'dark'] as const) {

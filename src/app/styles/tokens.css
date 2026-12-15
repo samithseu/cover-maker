@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light dark;
+  --ink: #111827;
+  --muted: #4b5563;
+  --border: rgba(17, 24, 39, 0.35);
+  --border-soft: rgba(17, 24, 39, 0.14);
+  --border-subtle: rgba(17, 24, 39, 0.18);
+  --surface: #ffffff;
+  --surface-subtle: #fbfcfd;
+  --page: #f3f4f6;
+  --primary: #166534;
+  --primary-hover: #14532d;
+  --primary-ink: #ffffff;
+  --secondary: #4b5563;
+  --secondary-hover: #374151;
+  --neutral: #1f2937;
+  --neutral-hover: #111827;
+  --danger: #b91c1c;
+  --danger-hover: #991b1b;
+  --danger-text: #b91c1c;
+  --danger-surface: #fef2f2;
+  --danger-border: #fecaca;
+  --focus: #0f766e;
+  --file-button-bg: #e5e7eb;
+  --placeholder-border: rgba(17, 24, 39, 0.22);
+  --shadow-form: 0 1px 3px rgba(0, 0, 0, 0.12);
+  --shadow-preview: 0 4px 16px rgba(0, 0, 0, 0.15);
+  --shadow-soft: 0 4px 10px rgba(0, 0, 0, 0.08);
+  --shadow-placeholder: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --paper-preview: #ffffff;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: #9ca3af;
+  --scrollbar-thumb-hover: #6b7280;
+  --logo-bg: #ffffff;
+  --logo-border: rgba(17, 24, 39, 0.12);
+  --logo-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f3f4f6;
+    --muted: #cbd5e1;
+    --border: rgba(226, 232, 240, 0.42);
+    --border-soft: rgba(226, 232, 240, 0.16);
+    --border-subtle: rgba(226, 232, 240, 0.2);
+    --surface: #111827;
+    --surface-subtle: #0f172a;
+    --page: #0b1220;
+    --primary: #047857;
+    --primary-hover: #065f46;
+    --primary-ink: #ffffff;
+    --secondary: #334155;
+    --secondary-hover: #475569;
+    --neutral: #334155;
+    --neutral-hover: #475569;
+    --danger: #dc2626;
+    --danger-hover: #b91c1c;
+    --danger-text: #fca5a5;
+    --danger-surface: #3b1111;
+    --danger-border: #7f1d1d;
+    --focus: #5eead4;
+    --file-button-bg: #334155;
+    --placeholder-border: rgba(226, 232, 240, 0.28);
+    --shadow-form: 0 1px 3px rgba(0, 0, 0, 0.4);
+    --shadow-preview: 0 6px 22px rgba(0, 0, 0, 0.5);
+    --shadow-soft: 0 4px 12px rgba(0, 0, 0, 0.35);
+    --shadow-placeholder: 0 4px 16px rgba(0, 0, 0, 0.35);
+    --scrollbar-track: rgba(15, 23, 42, 0.5);
+    --scrollbar-thumb: #64748b;
+    --scrollbar-thumb-hover: #94a3b8;
+    --logo-bg: #ffffff;
+    --logo-border: rgba(255, 255, 255, 0.2);
+    --logo-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+}

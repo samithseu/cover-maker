@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
+import { resolveBasePath } from './scripts/lib/basePath';
 
-const configuredBase = process.env.VITE_BASE_PATH ?? '/cover-maker/';
-const basePath = configuredBase.endsWith('/') ? configuredBase : `${configuredBase}/`;
+const basePath = resolveBasePath(process.env.VITE_BASE_PATH);
+const previewCommand = 'npm run preview -- --host 127.0.0.1 --port 4173';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -20,7 +21,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: 'npm run build && npm run preview -- --host 127.0.0.1 --port 4173',
+    command: process.env.CI ? previewCommand : `npm run build && ${previewCommand}`,
     url: `http://127.0.0.1:4173${basePath}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

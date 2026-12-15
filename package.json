@@ -14,9 +14,10 @@
     "fmt": "vp fmt",
     "test:unit": "vp test run",
     "test:e2e": "playwright test",
-    "check:dist": "vpx scripts/check-dist.ts",
-    "assets:brand": "vpx scripts/generate-brand-assets.ts",
-    "fonts:derive": "vpx scripts/derive-inter-static.ts"
+    "check:dist": "vpx scripts/verify/checkDist.ts",
+    "assets:brand": "vpx scripts/assets/generate-brand-assets.ts",
+    "fonts:derive": "vpx scripts/maintenance/derive-inter-static.ts",
+    "verify": "npm run check && npm run typecheck && npm run test:unit && npm run build && npm run check:dist"
   },
   "dependencies": {
     "@myriaddreamin/typst-ts-renderer": "0.7.0",

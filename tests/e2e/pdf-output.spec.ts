@@ -1,4 +1,3 @@
-import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import {
   downloadPdf,
   expect,
@@ -10,39 +9,12 @@ import {
   waitForPreview,
   waitForPreviewUpdate,
 } from './fixtures';
-
-interface PdfInspection {
-  pageCount: number;
-  pages: Array<{ width: number; height: number }>;
-  fonts: string[];
-  title: string | undefined;
-}
-
-async function inspectPdf(bytes: Uint8Array): Promise<PdfInspection> {
-  const pdf = await PDFDocument.load(bytes);
-  const pages = pdf.getPages().map((page) => page.getSize());
-  const fonts = new Set<string>();
-  for (const page of pdf.getPages()) {
-    const resources = page.node.Resources();
-    const fontDict = resources?.lookup(PDFName.of('Font'), PDFDict);
-    for (const key of fontDict?.keys() ?? []) {
-      const font = fontDict?.lookup(key, PDFDict);
-      const baseFont = font?.lookup(PDFName.of('BaseFont'));
-      if (baseFont) {
-        fonts.add(String(baseFont).replace(/^\//, ''));
-      }
-    }
-  }
-  return {
-    pageCount: pdf.getPageCount(),
-    pages,
-    fonts: [...fonts],
-    title: pdf.getTitle(),
-  };
-}
+import { inspectPdf } from './helpers/pdf';
 
 test.describe('PDF output contract', () => {
-  test('produces A4 landscape 2-up pages with embedded fonts and text', async ({ page }) => {
+  test('produces default A5 2-up landscape pages (A4 page dimensions) with embedded fonts and text', async ({
+    page,
+  }) => {
     const tracker = trackPage(page);
     await gotoApp(page);
     await fillValidForm(page, {
