@@ -294,4 +294,8 @@ describe('validateCoverInput', () => {
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.input.customFrame).toBeNull();
   });
+
+  it('uses a 100ms default preview debounce', () => {
+    expect(LIMITS.debounceMs).toBe(100);
+  });
 });

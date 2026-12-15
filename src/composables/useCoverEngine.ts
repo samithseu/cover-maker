@@ -1,8 +1,9 @@
 import { computed, onScopeDispose, ref } from 'vue';
+import { PreviewCache, createPreviewCacheKey } from '../cover/previewCache';
 import { LIMITS, validateCoverInput } from '../cover/validation';
 import type { CoverInput } from '../cover/types';
 import type { EngineErrorCode, ProgressStage } from '../typst/protocol';
-import { renderVectorToSvg } from '../typst/renderer';
+import { renderVectorToSvg, warmRenderer } from '../typst/renderer';
 import {
   CoverEngineError,
   createCoverCompilerClient,
@@ -56,6 +57,7 @@ export function useCoverEngine(options: UseCoverEngineOptions = {}) {
   const progress = ref<ProgressStage | null>(null);
   const previewUrl = ref<string | null>(null);
   const exporting = ref(false);
+  const previewCache = new PreviewCache();
 
   let ownClient: CoverCompilerClient | undefined;
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -88,6 +90,7 @@ export function useCoverEngine(options: UseCoverEngineOptions = {}) {
     clearDebounce();
     previewToken += 1;
     revokePreviewUrl();
+    previewCache.clear();
     status.value = 'idle';
     error.value = null;
     progress.value = null;
@@ -97,6 +100,20 @@ export function useCoverEngine(options: UseCoverEngineOptions = {}) {
     if (disposed || token !== previewToken) {
       return;
     }
+    const cacheKey = createPreviewCacheKey(input);
+    const cachedSvg = cacheKey === null ? undefined : previewCache.get(cacheKey);
+    if (cachedSvg !== undefined) {
+      const blob = new Blob([cachedSvg], { type: 'image/svg+xml' });
+      const nextUrl = URL.createObjectURL(blob);
+      revokePreviewUrl();
+      previewUrl.value = nextUrl;
+      status.value = 'ready';
+      progress.value = null;
+      error.value = null;
+      return;
+    }
+    // Renderer loading is independent of compilation; start both in parallel.
+    void warmRenderer().catch(() => {});
     status.value = 'loading';
     error.value = null;
     progress.value = null;
@@ -117,6 +134,9 @@ export function useCoverEngine(options: UseCoverEngineOptions = {}) {
       const svg = await renderVectorToSvg(vector);
       if (disposed || token !== previewToken) {
         return;
+      }
+      if (cacheKey !== null) {
+        previewCache.set(cacheKey, svg);
       }
       const blob = new Blob([svg], { type: 'image/svg+xml' });
       const nextUrl = URL.createObjectURL(blob);
@@ -148,6 +168,12 @@ export function useCoverEngine(options: UseCoverEngineOptions = {}) {
       status.value = 'idle';
       error.value = null;
       progress.value = null;
+      return;
+    }
+    const cacheKey = createPreviewCacheKey(input);
+    if (cacheKey !== null && previewCache.get(cacheKey) !== undefined) {
+      // Cache hits are safe to apply immediately; keep debounce for real compiles.
+      void runPreview(input, token);
       return;
     }
     debounceTimer = setTimeout(() => {
@@ -188,6 +214,7 @@ export function useCoverEngine(options: UseCoverEngineOptions = {}) {
     clearDebounce();
     previewToken += 1;
     revokePreviewUrl();
+    previewCache.clear();
     ownClient?.dispose();
     ownClient = undefined;
   };

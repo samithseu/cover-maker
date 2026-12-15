@@ -6,7 +6,23 @@ import path from 'node:path';
 const root = process.cwd();
 const distDir = path.join(root, 'dist');
 const basePath = (process.env.VITE_BASE_PATH ?? '/cover-maker/').replace(/\/?$/, '/');
+const DEFAULT_SITE_URL = 'https://samithseu.github.io/cover-maker/';
+const AUTHOR_URL = 'https://samith.dev/';
 const errors: string[] = [];
+
+function normalizeSiteUrl(raw?: string): string {
+  const value = (raw ?? DEFAULT_SITE_URL).trim();
+  const parsed = new URL(value);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error(`Invalid VITE_SITE_URL protocol: ${value}`);
+  }
+  parsed.search = '';
+  parsed.hash = '';
+  return parsed.href.endsWith('/') ? parsed.href : `${parsed.href}/`;
+}
+
+const siteUrl = normalizeSiteUrl(process.env.VITE_SITE_URL);
+const ogImageUrl = new URL('og-image.png', siteUrl).href;
 
 function fail(message: string): void {
   errors.push(message);
@@ -38,6 +54,54 @@ function resolveDistUrl(url: string): string | null {
   return path.join(distDir, url.slice(basePath.length));
 }
 
+interface TagInfo {
+  name: string;
+  attrs: Record<string, string>;
+  raw: string;
+}
+
+function parseAttrs(tag: string): Record<string, string> {
+  const attrs: Record<string, string> = {};
+  const body = tag.replace(/^<\s*[a-zA-Z0-9-]+/, '').replace(/\/?>$/, '');
+  for (const match of body.matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    const key = match[1]?.toLowerCase();
+    if (key) {
+      attrs[key] = match[2] ?? match[3] ?? '';
+    }
+  }
+  return attrs;
+}
+
+function collectTags(html: string, name: string): TagInfo[] {
+  const tags: TagInfo[] = [];
+  const pattern = new RegExp(`<${name}\\b[^>]*>`, 'gi');
+  for (const match of html.matchAll(pattern)) {
+    tags.push({ name, attrs: parseAttrs(match[0]), raw: match[0] });
+  }
+  return tags;
+}
+
+function metaContent(
+  metas: TagInfo[],
+  key: 'name' | 'property',
+  value: string,
+): string | undefined {
+  return metas.find((meta) => meta.attrs[key] === value)?.attrs.content;
+}
+
+async function parsePng(
+  filePath: string,
+): Promise<{ width: number; height: number; bytes: number }> {
+  const file = await readFile(filePath);
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (file.length < 24 || !signature.every((value, index) => file[index] === value)) {
+    throw new Error('not a PNG file');
+  }
+  const width = file.readUInt32BE(16);
+  const height = file.readUInt32BE(20);
+  return { width, height, bytes: file.length };
+}
+
 if (!existsSync(distDir)) {
   console.error('dist/ does not exist. Run `npm run build` first.');
   process.exit(1);
@@ -45,6 +109,8 @@ if (!existsSync(distDir)) {
 
 const indexPath = path.join(distDir, 'index.html');
 const indexHtml = await readFile(indexPath, 'utf8');
+const metas = collectTags(indexHtml, 'meta');
+const links = collectTags(indexHtml, 'link');
 
 // 1. Strict production CSP and referrer metadata.
 const cspMatch = indexHtml.match(
@@ -108,35 +174,353 @@ if (
   fail('Missing strict referrer meta tag');
 }
 
-// 2. No inline scripts/styles and no inline style attributes in HTML.
-if (/<script\b(?![^>]*\bsrc=)[^>]*>/i.test(indexHtml)) {
-  fail('dist/index.html contains an inline <script>');
-}
+// 2. No inline scripts, styles, or inline style attributes except one static JSON-LD data block.
 if (/<style\b/i.test(indexHtml)) {
   fail('dist/index.html contains an inline <style>');
 }
-if (/\sstyle="/i.test(indexHtml)) {
+if (/\sstyle\s*=/i.test(indexHtml)) {
   fail('dist/index.html contains an inline style attribute');
 }
-
-// 3. HTML asset references must use the configured base and stay local.
-const htmlRefs = [...indexHtml.matchAll(/(?:src|href)="([^"]+)"/g)].flatMap((match) =>
-  match[1] === undefined ? [] : [match[1]],
-);
-if (htmlRefs.length === 0) {
-  fail('dist/index.html has no asset references');
+const scriptOpenCount = (indexHtml.match(/<script\b/gi) ?? []).length;
+const scriptTags = [...indexHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+if (scriptTags.length !== scriptOpenCount) {
+  fail('dist/index.html contains a malformed or self-closing <script>');
 }
-for (const ref of htmlRefs) {
-  if (/^(https?:)?\/\//i.test(ref)) {
-    fail(`External HTML reference: ${ref}`);
+let jsonLdCount = 0;
+for (const match of scriptTags) {
+  const attrs = match[1] ?? '';
+  const body = match[2] ?? '';
+  if (/\bsrc\s*=/.test(attrs)) {
     continue;
   }
-  if (!ref.startsWith(basePath)) {
-    fail(`HTML reference does not use base path ${basePath}: ${ref}`);
+  const typeMatch = attrs.match(/\btype\s*=\s*["']([^"']+)["']/i);
+  const type = typeMatch?.[1]?.toLowerCase();
+  if (type !== 'application/ld+json') {
+    fail('dist/index.html contains an inline executable <script>');
+    continue;
+  }
+  jsonLdCount += 1;
+  if (jsonLdCount > 1) {
+    fail('dist/index.html contains more than one JSON-LD block');
+  }
+  if (body.includes('</script')) {
+    fail('JSON-LD block contains an unescaped closing script sequence');
+  }
+  try {
+    const data = JSON.parse(body) as Record<string, unknown>;
+    if (data['@context'] !== 'https://schema.org' || data['@type'] !== 'WebApplication') {
+      fail('JSON-LD must describe a schema.org WebApplication');
+    }
+    if (data.url !== siteUrl) {
+      fail(`JSON-LD url mismatch: expected ${siteUrl}`);
+    }
+    if (data.image !== ogImageUrl) {
+      fail(`JSON-LD image mismatch: expected ${ogImageUrl}`);
+    }
+    if (data.author === null || typeof data.author !== 'object') {
+      fail('JSON-LD missing author');
+    } else {
+      const author = data.author as Record<string, unknown>;
+      if (author.name !== 'Samith Seu' || author.url !== AUTHOR_URL) {
+        fail('JSON-LD author must be Samith Seu at https://samith.dev/');
+      }
+    }
+    const offers = data.offers as Record<string, unknown> | undefined;
+    if (!offers || offers.price !== '0') {
+      fail('JSON-LD offers must declare a free application');
+    }
+  } catch {
+    fail('JSON-LD block is not valid JSON');
+  }
+}
+if (jsonLdCount !== 1) {
+  fail(`Expected exactly one JSON-LD block, found ${jsonLdCount}`);
+}
+
+// 3. HTML asset references must use the configured base and stay local; metadata/navigation
+// links are validated separately and may point only to the canonical site or author URL.
+const assetRefs: string[] = [];
+for (const link of links) {
+  const rels = (link.attrs.rel ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const href = link.attrs.href ?? '';
+  if (rels.includes('canonical')) {
+    if (href !== siteUrl) {
+      fail(`Canonical URL mismatch: expected ${siteUrl}, got ${href}`);
+    }
+    continue;
+  }
+  if (rels.includes('author')) {
+    if (href !== AUTHOR_URL) {
+      fail(`Author link must point to ${AUTHOR_URL}, got ${href}`);
+    }
+    continue;
+  }
+  if (!href) {
+    fail(`Link tag missing href: ${link.raw}`);
+    continue;
+  }
+  if (/^(https?:)?\/\//i.test(href)) {
+    fail(`External HTML link reference: ${href}`);
+    continue;
+  }
+  if (!href.startsWith(basePath)) {
+    fail(`HTML link reference does not use base path ${basePath}: ${href}`);
+    continue;
+  }
+  assetRefs.push(href);
+}
+for (const tag of collectTags(indexHtml, 'script')) {
+  const src = tag.attrs.src;
+  if (!src) {
+    continue;
+  }
+  if (/^(https?:)?\/\//i.test(src)) {
+    fail(`External script reference: ${src}`);
+    continue;
+  }
+  if (!src.startsWith(basePath)) {
+    fail(`Script reference does not use base path ${basePath}: ${src}`);
+    continue;
+  }
+  assetRefs.push(src);
+}
+for (const tag of collectTags(indexHtml, 'img')) {
+  const src = tag.attrs.src ?? '';
+  if (!src || /^(https?:)?\/\//i.test(src)) {
+    fail(`External or missing image reference: ${src}`);
+    continue;
+  }
+  if (!src.startsWith(basePath)) {
+    fail(`Image reference does not use base path ${basePath}: ${src}`);
+    continue;
+  }
+  assetRefs.push(src);
+}
+for (const anchor of collectTags(indexHtml, 'a')) {
+  const href = anchor.attrs.href ?? '';
+  if (/^(https?:)?\/\//i.test(href)) {
+    fail(`Unexpected external anchor URL: ${href}`);
+  }
+}
+if (assetRefs.length === 0) {
+  fail('dist/index.html has no local asset references');
+}
+
+// 4. SEO, social, author, theme, and fallback metadata contract.
+if (!/<html\b[^>]*\blang="km"[^>]*>/i.test(indexHtml)) {
+  fail('Missing <html lang="km">');
+}
+const title = indexHtml.match(/<title>([^<]+)<\/title>/i)?.[1]?.trim() ?? '';
+if (title.length < 30 || title.length > 70) {
+  fail(`Title length ${title.length} is outside 30-70 characters`);
+}
+if (!title.includes('កម្មវិធីធ្វើក្របសៀវភៅសរសេរ') || !title.includes('Cover Maker')) {
+  fail('Title must include the Khmer tool name and Cover Maker');
+}
+const description = metaContent(metas, 'name', 'description') ?? '';
+if (description.length < 80 || description.length > 160) {
+  fail(`Meta description length ${description.length} is outside 80-160 characters`);
+}
+if (metaContent(metas, 'name', 'author') !== 'Samith Seu') {
+  fail('Missing or incorrect author meta tag');
+}
+if (metaContent(metas, 'name', 'robots') !== 'index,follow,max-image-preview:large') {
+  fail('Missing robots meta tag');
+}
+if (metaContent(metas, 'name', 'application-name') !== 'Cover Maker') {
+  fail('Missing application-name meta tag');
+}
+if (metaContent(metas, 'name', 'color-scheme') !== 'light dark') {
+  fail('Missing color-scheme meta tag');
+}
+const themeColors = metas.filter((meta) => meta.attrs.name === 'theme-color');
+const themeMedia = themeColors.map((meta) => meta.attrs.media ?? '').sort();
+if (
+  themeColors.length !== 2 ||
+  themeMedia[0] !== '(prefers-color-scheme: dark)' ||
+  themeMedia[1] !== '(prefers-color-scheme: light)' ||
+  !themeColors.every((meta) => /^#[0-9a-f]{6}$/i.test(meta.attrs.content ?? ''))
+) {
+  fail('Expected two light/dark theme-color meta tags with hex colors');
+}
+if (metaContent(metas, 'property', 'og:type') !== 'website') {
+  fail('Missing og:type meta tag');
+}
+if (metaContent(metas, 'property', 'og:site_name') !== 'Cover Maker') {
+  fail('Missing og:site_name meta tag');
+}
+if (metaContent(metas, 'property', 'og:title') !== title) {
+  fail('og:title must match the document title');
+}
+if (metaContent(metas, 'property', 'og:description') !== description) {
+  fail('og:description must match the meta description');
+}
+if (metaContent(metas, 'property', 'og:locale') !== 'km_KH') {
+  fail('Missing og:locale meta tag');
+}
+if (metaContent(metas, 'property', 'og:url') !== siteUrl) {
+  fail(`og:url mismatch: expected ${siteUrl}`);
+}
+if (metaContent(metas, 'property', 'og:image') !== ogImageUrl) {
+  fail(`og:image mismatch: expected ${ogImageUrl}`);
+}
+if (metaContent(metas, 'property', 'og:image:secure_url') !== ogImageUrl) {
+  fail(`og:image:secure_url mismatch: expected ${ogImageUrl}`);
+}
+if (metaContent(metas, 'property', 'og:image:type') !== 'image/png') {
+  fail('Missing og:image:type image/png');
+}
+if (metaContent(metas, 'property', 'og:image:width') !== '1200') {
+  fail('Missing og:image:width 1200');
+}
+if (metaContent(metas, 'property', 'og:image:height') !== '630') {
+  fail('Missing og:image:height 630');
+}
+if (!metaContent(metas, 'property', 'og:image:alt')) {
+  fail('Missing og:image:alt');
+}
+if (metaContent(metas, 'name', 'twitter:card') !== 'summary_large_image') {
+  fail('Missing twitter:card summary_large_image');
+}
+if (metaContent(metas, 'name', 'twitter:title') !== title) {
+  fail('twitter:title must match the document title');
+}
+if (metaContent(metas, 'name', 'twitter:description') !== description) {
+  fail('twitter:description must match the meta description');
+}
+if (metaContent(metas, 'name', 'twitter:image') !== ogImageUrl) {
+  fail(`twitter:image mismatch: expected ${ogImageUrl}`);
+}
+if (!metaContent(metas, 'name', 'twitter:image:alt')) {
+  fail('Missing twitter:image:alt');
+}
+const canonicalLinks = links.filter((link) =>
+  (link.attrs.rel ?? '').toLowerCase().split(/\s+/).includes('canonical'),
+);
+if (canonicalLinks.length !== 1) {
+  fail(`Expected exactly one canonical link, found ${canonicalLinks.length}`);
+}
+const authorLinks = links.filter((link) =>
+  (link.attrs.rel ?? '').toLowerCase().split(/\s+/).includes('author'),
+);
+if (authorLinks.length !== 1 || authorLinks[0]?.attrs.href !== AUTHOR_URL) {
+  fail(`Expected link rel="author" href="${AUTHOR_URL}"`);
+}
+const noscript = indexHtml.match(/<noscript>([\s\S]*?)<\/noscript>/i)?.[1] ?? '';
+if (!noscript.includes('កម្មវិធីធ្វើក្របសៀវភៅសរសេរ')) {
+  fail('Missing crawlable <noscript> fallback heading');
+}
+if (/samith\.dev|Samith Seu/i.test(noscript)) {
+  fail('Author name/link must stay in metadata only, not in the <noscript> UI fallback');
+}
+
+// 5. Brand PNG assets and manifest.
+async function checkPng(
+  filePath: string,
+  width: number,
+  height: number,
+  maxBytes?: number,
+): Promise<void> {
+  if (!existsSync(filePath)) {
+    fail(`Missing PNG asset: ${path.relative(distDir, filePath)}`);
+    return;
+  }
+  try {
+    const png = await parsePng(filePath);
+    if (png.width !== width || png.height !== height) {
+      fail(
+        `PNG ${path.relative(distDir, filePath)} is ${png.width}x${png.height}, expected ${width}x${height}`,
+      );
+    }
+    if (maxBytes !== undefined && png.bytes > maxBytes) {
+      fail(`PNG ${path.relative(distDir, filePath)} is ${png.bytes} bytes, exceeds ${maxBytes}`);
+    }
+  } catch (error) {
+    fail(`Invalid PNG ${path.relative(distDir, filePath)}: ${(error as Error).message}`);
   }
 }
 
-// 4. Initial JS + CSS gzip budget (entry script and stylesheet only).
+await checkPng(path.join(distDir, 'og-image.png'), 1200, 630, 300 * 1024);
+await checkPng(path.join(distDir, 'favicon-32.png'), 32, 32);
+await checkPng(path.join(distDir, 'apple-touch-icon.png'), 180, 180);
+await checkPng(path.join(distDir, 'icons/icon-192.png'), 192, 192);
+await checkPng(path.join(distDir, 'icons/icon-512.png'), 512, 512);
+await checkPng(path.join(distDir, 'icons/icon-maskable-512.png'), 512, 512);
+
+const manifestPath = path.join(distDir, 'manifest.webmanifest');
+if (!existsSync(manifestPath)) {
+  fail('Missing dist/manifest.webmanifest');
+} else {
+  try {
+    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as Record<string, unknown>;
+    if (manifest.name !== 'Cover Maker' || manifest.short_name !== 'Cover Maker') {
+      fail('Manifest name/short_name must be Cover Maker');
+    }
+    if (manifest.lang !== 'km' || manifest.start_url !== './' || manifest.scope !== './') {
+      fail('Manifest lang/start_url/scope mismatch');
+    }
+    if (manifest.display !== 'standalone') {
+      fail('Manifest display must be standalone');
+    }
+    const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+    if (icons.length < 3) {
+      fail('Manifest must declare at least 3 icons');
+    }
+    for (const rawIcon of icons) {
+      if (!rawIcon || typeof rawIcon !== 'object') {
+        fail('Manifest icon entry is invalid');
+        continue;
+      }
+      const icon = rawIcon as Record<string, unknown>;
+      const src = typeof icon.src === 'string' ? icon.src : '';
+      if (!src || /^(https?:)?\/\//i.test(src) || path.isAbsolute(src)) {
+        fail(`Manifest icon src must be relative/local: ${src}`);
+        continue;
+      }
+      const iconPath = path.join(distDir, src);
+      if (!existsSync(iconPath)) {
+        fail(`Manifest icon missing from dist: ${src}`);
+        continue;
+      }
+      const sizesLabel = typeof icon.sizes === 'string' ? icon.sizes : '';
+      const size = sizesLabel.split('x');
+      const width = Number(size[0]);
+      const height = Number(size[1]);
+      try {
+        const png = await parsePng(iconPath);
+        if (png.width !== width || png.height !== height) {
+          fail(`Manifest icon ${src} dimensions do not match ${sizesLabel}`);
+        }
+      } catch (error) {
+        fail(`Manifest icon ${src} is not a valid PNG: ${(error as Error).message}`);
+      }
+    }
+  } catch {
+    fail('dist/manifest.webmanifest is not valid JSON');
+  }
+}
+
+// 6. robots.txt and sitemap.xml.
+const robotsPath = path.join(distDir, 'robots.txt');
+if (!existsSync(robotsPath)) {
+  fail('Missing dist/robots.txt');
+} else {
+  const robots = await readFile(robotsPath, 'utf8');
+  if (!robots.includes('User-agent: *') || !robots.includes(`Sitemap: ${siteUrl}sitemap.xml`)) {
+    fail('robots.txt must allow crawling and reference the sitemap');
+  }
+}
+const sitemapPath = path.join(distDir, 'sitemap.xml');
+if (!existsSync(sitemapPath)) {
+  fail('Missing dist/sitemap.xml');
+} else {
+  const sitemap = await readFile(sitemapPath, 'utf8');
+  if (!sitemap.includes(`<loc>${siteUrl.replaceAll('&', '&amp;')}</loc>`)) {
+    fail('sitemap.xml must contain the canonical URL');
+  }
+}
+
+// 7. Initial JS + CSS gzip budget and lazy chunk budgets.
 const entryScripts = [
   ...indexHtml.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"[^>]*>/g),
 ].flatMap((match) => (match[1] === undefined ? [] : [match[1]]));
@@ -158,14 +542,37 @@ for (const ref of [...entryScripts, ...entryStyles]) {
   }
   initialGzipBytes += gzipSize(await readFile(resolved));
 }
-const budgetBytes = 70 * 1024;
+const budgetBytes = 42 * 1024;
 if (initialGzipBytes > budgetBytes) {
   fail(`Initial JS+CSS gzip size ${initialGzipBytes} bytes exceeds budget ${budgetBytes} bytes`);
 }
 
-// 5. WASM must be emitted as separate assets, never inlined.
 const assetDir = path.join(distDir, 'assets');
 const assetFiles = await walk(assetDir);
+const compilerWorker = assetFiles.find((file) =>
+  /^compiler\.worker-.*\.js$/.test(path.basename(file)),
+);
+if (!compilerWorker) {
+  fail('Compiler worker JS artifact not found in dist/assets');
+} else {
+  const workerGzip = gzipSize(await readFile(compilerWorker));
+  const workerBudget = 36 * 1024;
+  if (workerGzip > workerBudget) {
+    fail(`Compiler worker gzip size ${workerGzip} bytes exceeds budget ${workerBudget} bytes`);
+  }
+}
+const rendererChunk = assetFiles.find((file) => /^renderer-.*\.js$/.test(path.basename(file)));
+if (!rendererChunk) {
+  fail('Renderer lazy chunk JS artifact not found in dist/assets');
+} else {
+  const rendererGzip = gzipSize(await readFile(rendererChunk));
+  const rendererBudget = 8 * 1024;
+  if (rendererGzip > rendererBudget) {
+    fail(`Renderer chunk gzip size ${rendererGzip} bytes exceeds budget ${rendererBudget} bytes`);
+  }
+}
+
+// 8. WASM must be emitted as separate assets, never inlined.
 const wasmFiles = assetFiles.filter((file) => file.endsWith('.wasm'));
 if (!wasmFiles.some((file) => path.basename(file).includes('typst_ts_web_compiler_bg'))) {
   fail('Compiler WASM artifact not found in dist/assets');
@@ -218,7 +625,7 @@ for (const file of textFiles) {
   }
 }
 
-// 6. Forbidden patterns in authored source and HTML/CSS (runtime library code may
+// 9. Forbidden patterns in authored source and HTML/CSS (runtime library code may
 // contain inert internals, covered by E2E network/DOM assertions instead).
 const sourceFiles = [...(await walk(path.join(root, 'src'))), path.join(root, 'index.html')];
 const forbiddenSourcePatterns: Array<[string, RegExp]> = [
@@ -246,7 +653,7 @@ for (const legacy of ['vue.js', 'script.js', 'style.css', 'fonts/inter-varfont.t
   }
 }
 
-// 7. GitHub Pages marker.
+// 10. GitHub Pages marker.
 if (!existsSync(path.join(distDir, '.nojekyll'))) {
   fail('dist/.nojekyll is missing');
 }
@@ -262,5 +669,5 @@ if (errors.length > 0) {
 console.log(
   `dist checks passed: initial JS+CSS ${(initialGzipBytes / 1024).toFixed(2)} KB gzip ` +
     `(budget ${(budgetBytes / 1024).toFixed(0)} KB), ` +
-    `${wasmFiles.length} separate WASM assets, strict CSP, no external HTML/CSS assets.`,
+    `${wasmFiles.length} separate WASM assets, strict CSP, metadata/SEO, no external HTML/CSS assets.`,
 );

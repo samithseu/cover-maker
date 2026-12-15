@@ -72,6 +72,8 @@ const statusText = computed(() => {
         :src="previewUrl"
         class="cover-preview-image"
         alt="ក្របសៀវភៅដែលបានបង្កើត"
+        decoding="async"
+        draggable="false"
         data-testid="cover-preview"
       />
     </div>

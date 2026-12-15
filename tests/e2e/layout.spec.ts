@@ -24,6 +24,68 @@ function expectInsideViewport(
   expect(box.y + box.height).toBeLessThanOrEqual(height + 0.5);
 }
 
+const HEADING_TEXT = 'កម្មវិធីធ្វើក្របសៀវភៅសរសេរ';
+
+async function measureHeader(page: Page) {
+  return page.evaluate(() => {
+    const heading = document.querySelector('.input-header h1');
+    const icon = document.querySelector('.header-icon');
+    const form = document.querySelector('.input-form');
+    if (
+      !(heading instanceof HTMLElement) ||
+      !(icon instanceof HTMLImageElement) ||
+      !(form instanceof HTMLElement)
+    ) {
+      throw new Error('Missing header elements');
+    }
+    const headingRect = heading.getBoundingClientRect();
+    const iconRect = icon.getBoundingClientRect();
+    const formRect = form.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(heading);
+    const lineTops = [
+      ...new Set(Array.from(range.getClientRects()).map((rect) => Math.round(rect.top))),
+    ];
+    return {
+      text: heading.textContent?.trim() ?? '',
+      lineTops,
+      whiteSpace: getComputedStyle(heading).whiteSpace,
+      overflow: getComputedStyle(heading).overflow,
+      heading: {
+        x: headingRect.x,
+        y: headingRect.y,
+        width: headingRect.width,
+        height: headingRect.height,
+        right: headingRect.right,
+        bottom: headingRect.bottom,
+        centerY: headingRect.y + headingRect.height / 2,
+        scrollWidth: heading.scrollWidth,
+        clientWidth: heading.clientWidth,
+      },
+      icon: {
+        x: iconRect.x,
+        y: iconRect.y,
+        width: iconRect.width,
+        height: iconRect.height,
+        right: iconRect.right,
+        bottom: iconRect.bottom,
+        centerY: iconRect.y + iconRect.height / 2,
+        naturalWidth: icon.naturalWidth,
+      },
+      form: {
+        x: formRect.x,
+        y: formRect.y,
+        right: formRect.right,
+        bottom: formRect.bottom,
+        scrollWidth: form.scrollWidth,
+        clientWidth: form.clientWidth,
+      },
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
+    };
+  });
+}
+
 test.describe('no-scroll preview layout', () => {
   test('desktop split pane keeps preview fully visible while controls scroll', async ({ page }) => {
     const width = 1280;
@@ -170,5 +232,86 @@ test.describe('no-scroll preview layout', () => {
     expectInsideViewport(after, 390, 844);
     expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThan(2);
     await expectNoHorizontalOverflow(page);
+  });
+});
+
+test.describe('responsive header and scrollbar gutter', () => {
+  test('keeps the Khmer title and icon on one line across desktop widths', async ({ page }) => {
+    for (const viewport of [
+      { width: 960, height: 800 },
+      { width: 1280, height: 800 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await gotoApp(page);
+      const geometry = await measureHeader(page);
+      expect(geometry.text).toBe(HEADING_TEXT);
+      expect(geometry.whiteSpace).toBe('nowrap');
+      expect(geometry.overflow).toBe('visible');
+      expect(geometry.lineTops).toHaveLength(1);
+      expect(geometry.heading.scrollWidth).toBeLessThanOrEqual(geometry.heading.clientWidth + 1);
+      expect(Math.abs(geometry.heading.centerY - geometry.icon.centerY)).toBeLessThan(2);
+      expect(geometry.heading.right).toBeLessThanOrEqual(geometry.icon.x + 0.5);
+      expect(geometry.heading.x).toBeGreaterThanOrEqual(geometry.form.x - 0.5);
+      expect(geometry.icon.right).toBeLessThanOrEqual(geometry.form.right + 0.5);
+      expect(geometry.heading.y).toBeGreaterThanOrEqual(geometry.form.y - 0.5);
+      expect(geometry.icon.y).toBeGreaterThanOrEqual(geometry.form.y - 0.5);
+      expect(geometry.form.scrollWidth).toBeLessThanOrEqual(geometry.form.clientWidth + 1);
+      expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewportWidth);
+      expect(geometry.icon.naturalWidth).toBeGreaterThan(0);
+      await expect(page.locator('.header-icon')).toHaveAttribute('alt', '');
+      await expect(page.locator('.header-icon')).toHaveAttribute('aria-hidden', 'true');
+    }
+  });
+
+  test('keeps the header readable without overflow on narrow mobile screens', async ({ page }) => {
+    for (const viewport of [
+      { width: 320, height: 844 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await gotoApp(page);
+      await expectNoHorizontalOverflow(page);
+      const geometry = await measureHeader(page);
+      expect(geometry.text).toBe(HEADING_TEXT);
+      expect(geometry.lineTops).toHaveLength(1);
+      expect(geometry.heading.scrollWidth).toBeLessThanOrEqual(geometry.heading.clientWidth + 1);
+      expect(Math.abs(geometry.heading.centerY - geometry.icon.centerY)).toBeLessThan(2);
+      expect(geometry.heading.right).toBeLessThanOrEqual(geometry.icon.x + 0.5);
+      expect(geometry.heading.x).toBeGreaterThanOrEqual(geometry.form.x - 0.5);
+      expect(geometry.icon.right).toBeLessThanOrEqual(geometry.form.right + 0.5);
+      expect(geometry.form.scrollWidth).toBeLessThanOrEqual(geometry.form.clientWidth + 1);
+      expect(geometry.icon.naturalWidth).toBeGreaterThan(0);
+    }
+  });
+
+  test('desktop columns stay fixed when controls overflow', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await gotoApp(page);
+    const measureColumns = () =>
+      page.evaluate(() => {
+        const form = document.querySelector('.input-form');
+        const preview = document.querySelector('.preview-pane');
+        if (!(form instanceof HTMLElement) || !(preview instanceof HTMLElement)) {
+          throw new Error('Missing layout panes');
+        }
+        const formRect = form.getBoundingClientRect();
+        const previewRect = preview.getBoundingClientRect();
+        return {
+          formX: formRect.x,
+          formWidth: formRect.width,
+          previewX: previewRect.x,
+          previewWidth: previewRect.width,
+        };
+      });
+    const before = await measureColumns();
+    await page
+      .locator('#book')
+      .fill(Array.from({ length: 20 }, (_, index) => `Subject ${index + 1}`).join('\n'));
+    const after = await measureColumns();
+    expect(Math.abs(after.formX - before.formX)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.formWidth - before.formWidth)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.previewX - before.previewX)).toBeLessThanOrEqual(1);
+    expect(Math.abs(after.previewWidth - before.previewWidth)).toBeLessThanOrEqual(1);
   });
 });

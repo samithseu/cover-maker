@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import iconUrl from '../assets/icon.svg?url';
+import logoUrl from '../assets/cover-maker-logo-header.png?url';
 import CoverDesignControls from './CoverDesignControls.vue';
 import type { CoverFormState, FieldErrors } from '../cover/types';
 
@@ -33,7 +33,16 @@ function touch(field: keyof CoverFormState): void {
   <form class="input-form" novalidate @submit.prevent>
     <header class="input-header">
       <h1>កម្មវិធីធ្វើក្របសៀវភៅសរសេរ</h1>
-      <img :src="iconUrl" class="header-icon" alt="making-cover-icon" draggable="false" />
+      <img
+        :src="logoUrl"
+        class="header-icon"
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        draggable="false"
+        width="40"
+        height="40"
+      />
     </header>
 
     <div class="input-group">

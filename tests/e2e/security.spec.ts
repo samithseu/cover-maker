@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   APP_ORIGIN,
   APP_PATH,
+  APP_URL,
   downloadPdf,
   expect,
   extractPdfText,
@@ -35,6 +36,35 @@ test.describe('security and resilience', () => {
       'content',
       'strict-origin-when-cross-origin',
     );
+  });
+
+  test('ships only one non-executable JSON-LD data block and no inline styles', async ({
+    page,
+    request,
+  }) => {
+    const tracker = trackPage(page);
+    await gotoApp(page);
+    const html = await (await request.get(APP_URL)).text();
+    expect(html).not.toMatch(/<style\b/i);
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+
+    const inlineScripts = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('script:not([src])')).map((script) => ({
+        type: script.getAttribute('type')?.toLowerCase() ?? '',
+        text: script.textContent ?? '',
+      })),
+    );
+    expect(inlineScripts).toHaveLength(1);
+    expect(inlineScripts[0]?.type).toBe('application/ld+json');
+    expect(() => JSON.parse(inlineScripts[0]?.text ?? '')).not.toThrow();
+    expect(await page.locator('#app script').count()).toBe(0);
+    expect(html).not.toMatch(/<a\b[^>]*href="https?:\/\//i);
+    await expect(page.locator('a[href*="samith.dev"]')).toHaveCount(0);
+    await expect(page.locator('.author-credit')).toHaveCount(0);
+    await expect(page.locator('meta[name="author"]')).toHaveAttribute('content', 'Samith Seu');
+    await expect(page.locator('link[rel="author"]')).toHaveAttribute('href', 'https://samith.dev/');
+    expect(tracker.externalRequests).toEqual([]);
+    expect(tracker.consoleErrors).toEqual([]);
   });
 
   test('makes zero external requests and keeps all cache keys same-origin app assets', async ({

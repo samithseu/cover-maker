@@ -114,4 +114,47 @@ describe('asset loader and Cache Storage', () => {
     const bytes = await loadFrameBuffer('frame-3');
     expect(Array.from(bytes)).toEqual([1, 2, 3, 4]);
   });
+
+  it('stores cached responses with content type and marker headers', async () => {
+    const { cache, entries, storage } = createCacheStorage();
+    const fetchMock = jsonResponseForFetch();
+    vi.stubGlobal('caches', storage);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { loadCompilerWasm } = await import('../../src/typst/assets');
+    const first = await loadCompilerWasm();
+    expect(Array.from(new Uint8Array(await first.arrayBuffer()))).toEqual([1, 2, 3, 4]);
+    expect(cache.put).toHaveBeenCalledTimes(1);
+
+    const stored = [...entries.values()][0];
+    expect(stored?.headers.get('Content-Type')).toBe('application/wasm');
+    expect(stored?.headers.get('X-Cover-Maker-Asset')).toBe('1');
+    expect(Array.from(new Uint8Array(await stored!.clone().arrayBuffer()))).toEqual([1, 2, 3, 4]);
+
+    const second = await loadCompilerWasm();
+    expect(second.headers.get('Content-Type')).toBe('application/wasm');
+    expect(Array.from(new Uint8Array(await second.arrayBuffer()))).toEqual([1, 2, 3, 4]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(cache.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not cache failed or oversized asset responses', async () => {
+    const { cache, storage } = createCacheStorage();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('nope', { status: 503 }))
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([1, 2]), {
+          status: 200,
+          headers: { 'content-length': String(2 * 1024 * 1024 + 1) },
+        }),
+      );
+    vi.stubGlobal('caches', storage);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { loadFrameBuffer } = await import('../../src/typst/assets');
+    await expect(loadFrameBuffer('frame-2')).rejects.toThrow('HTTP 503');
+    await expect(loadFrameBuffer('frame-2')).rejects.toThrow('Asset too large');
+    expect(cache.put).not.toHaveBeenCalled();
+  });
 });

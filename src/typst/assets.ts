@@ -118,18 +118,24 @@ async function fetchCachedBytes(
   if (declaredLength > maxBytes) {
     throw new Error(`Asset too large: ${url}`);
   }
+  let cacheResponse: Response | undefined;
+  if (cache) {
+    try {
+      cacheResponse = response.clone();
+    } catch {
+      cacheResponse = undefined;
+    }
+  }
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength === 0 || bytes.byteLength > maxBytes) {
     throw new Error(`Invalid asset size: ${url}`);
   }
 
-  if (cache) {
+  if (cache && cacheResponse) {
     try {
-      const cleanBuffer = new ArrayBuffer(bytes.byteLength);
-      new Uint8Array(cleanBuffer).set(bytes);
       await cache.put(
         url,
-        new Response(cleanBuffer, {
+        new Response(cacheResponse.body, {
           headers: {
             'Content-Type': contentType,
             'X-Cover-Maker-Asset': '1',
@@ -173,10 +179,21 @@ export function loadFrameBuffer(frameId: FrameId): Promise<Uint8Array> {
   return pending;
 }
 
-function toWasmResponse(bytes: Uint8Array): Response {
+function ownedArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  if (
+    bytes.buffer instanceof ArrayBuffer &&
+    bytes.byteOffset === 0 &&
+    bytes.byteLength === bytes.buffer.byteLength
+  ) {
+    return bytes.buffer;
+  }
   const buffer = new ArrayBuffer(bytes.byteLength);
   new Uint8Array(buffer).set(bytes);
-  return new Response(buffer, {
+  return buffer;
+}
+
+function toWasmResponse(bytes: Uint8Array): Response {
+  return new Response(ownedArrayBuffer(bytes), {
     headers: { 'Content-Type': 'application/wasm' },
   });
 }

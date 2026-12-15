@@ -21,7 +21,7 @@ export const LIMITS = Object.freeze({
   subjectMax: 80,
   maxSubjects: 20,
   subjectsTextMax: 2000,
-  debounceMs: 350,
+  debounceMs: 100,
 });
 
 export function emptyFormState(): CoverFormState {

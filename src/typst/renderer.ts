@@ -19,6 +19,10 @@ function getRenderer(): Promise<TypstRenderer> {
   return rendererPromise;
 }
 
+export function warmRenderer(): Promise<void> {
+  return getRenderer().then(() => undefined);
+}
+
 export async function renderVectorToSvg(vector: Uint8Array): Promise<string> {
   const renderer = await getRenderer();
   const artifact = new Uint8Array(vector.byteLength);

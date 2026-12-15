@@ -45,6 +45,7 @@ const scope = self as unknown as WorkerScope;
 let compilerPromise: Promise<TypstCompiler> | undefined;
 let processing = false;
 let pendingPreview: CompileJob | null = null;
+let latestPreviewId: number | null = null;
 const pendingPdf: CompileJob[] = [];
 
 function isWorkerRequest(value: unknown): value is WorkerRequest {
@@ -158,6 +159,9 @@ async function processJob(job: CompileJob): Promise<void> {
     if (isCompilerCold) {
       sendProgress(job.id, 'fonts');
     }
+    if (job.type === 'compile-preview' && job.id !== latestPreviewId) {
+      return;
+    }
     sendProgress(job.id, 'frame');
     const frameBytes = customFrameBytes ?? (await frameBytesPromise);
     if (!frameBytes) {
@@ -180,6 +184,9 @@ async function processJob(job: CompileJob): Promise<void> {
         message: 'Typst failed to compile the cover document.',
         diagnostics,
       });
+      return;
+    }
+    if (job.type === 'compile-preview' && job.id !== latestPreviewId) {
       return;
     }
     const buffer = copyToArrayBuffer(compiled.result);
@@ -248,6 +255,7 @@ function enqueue(request: WorkerRequest): void {
       });
     }
     pendingPreview = job;
+    latestPreviewId = job.id;
   } else {
     pendingPdf.push(job);
   }

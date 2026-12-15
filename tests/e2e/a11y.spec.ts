@@ -8,23 +8,26 @@ function seriousViolations(results: Awaited<ReturnType<AxeBuilder['analyze']>>) 
 }
 
 test.describe('accessibility', () => {
-  test('initial, error, and preview states have no serious or critical axe violations', async ({
-    page,
-  }) => {
-    await gotoApp(page);
-    const initial = await new AxeBuilder({ page }).analyze();
-    expect(seriousViolations(initial)).toEqual([]);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`initial, error, and preview states have no serious or critical axe violations (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme });
+      await gotoApp(page);
+      const initial = await new AxeBuilder({ page }).analyze();
+      expect(seriousViolations(initial)).toEqual([]);
 
-    await page.getByTestId('download-button').click();
-    await expect(page.locator('#school-error')).toBeVisible();
-    const errorState = await new AxeBuilder({ page }).analyze();
-    expect(seriousViolations(errorState)).toEqual([]);
+      await page.getByTestId('download-button').click();
+      await expect(page.locator('#school-error')).toBeVisible();
+      const errorState = await new AxeBuilder({ page }).analyze();
+      expect(seriousViolations(errorState)).toEqual([]);
 
-    await fillValidForm(page);
-    await waitForPreview(page);
-    const previewState = await new AxeBuilder({ page }).analyze();
-    expect(seriousViolations(previewState)).toEqual([]);
-  });
+      await fillValidForm(page);
+      await waitForPreview(page);
+      const previewState = await new AxeBuilder({ page }).analyze();
+      expect(seriousViolations(previewState)).toEqual([]);
+    });
+  }
 
   test('associates labels, announces status/errors, and supports keyboard operation', async ({
     page,
