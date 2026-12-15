@@ -1,0 +1,7 @@
+node_modules/
+dist/
+graphify-out/
+test-results/
+playwright-report/
+.env*.local
+.vitest/

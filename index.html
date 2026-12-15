@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="km">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,114 +12,12 @@
       property="og:description"
       content="A5 Khmer notebook cover maker by saving times instead of using Microsoft Word."
     />
-    <meta
-      property="og:image"
-      content="https://cdn-icons-png.flaticon.com/512/2417/2417818.png"
-    />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/icon.svg" />
     <title>បង្កើតក្របសៀវភៅ</title>
-    <link rel="stylesheet" href="style.css" />
-    <link
-      rel="shortcut icon"
-      href="https://cdn-icons-png.flaticon.com/512/2417/2417818.png"
-      type="image/x-icon"
-    />
-    <script src="vue.js"></script>
+    <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <div id="app">
-      <form @submit.prevent class="input-form">
-        <div class="input-header">
-          <h1>កម្មវិធីធ្វើក្របសៀវភៅសរសេរ</h1>
-          <img
-            draggable="false"
-            src="https://cdn-icons-png.flaticon.com/512/2417/2417818.png"
-            alt="making-cover-icon"
-          />
-        </div>
-        <div class="input-group">
-          <label for="school">សាលារៀន </label>
-          <input
-            @change="showResult"
-            type="text"
-            placeholder="បញ្ចូលឈ្មោះសាលា (ឧ. វិទ្យាល័យកំពង់ស្ពឺ)"
-            name="school"
-            id="school"
-            v-model="school"
-          />
-        </div>
-        <div class="input-group">
-          <label for="grade">ថ្នាក់ </label>
-          <input
-            @change="showResult"
-            type="text"
-            placeholder="បញ្ចូលឈ្មោះថ្នាក់ (ឧ. 11J)"
-            name="grade"
-            id="grade"
-            v-model="grade"
-          />
-        </div>
-        <div class="input-group">
-          <label for="book">មុខវិជ្ជា </label>
-          <textarea
-            @change="showResult"
-            name="book"
-            placeholder="បញ្ចូលមុខវិជ្ជា (ឧ. ភាសាខ្មែរ,គណិតវិទ្យា,រូបវិទ្យា)"
-            id="book"
-            v-model="subjects"
-          ></textarea>
-        </div>
-        <div class="input-group">
-          <label for="name">ឈ្មោះ </label>
-          <input
-            @change="showResult"
-            type="text"
-            placeholder="បញ្ចូលឈ្មោះផ្ទាល់ខ្លួន (ឧ. សុខ សុវណ្ណ)"
-            id="name"
-            v-model="name"
-          />
-        </div>
-        <div class="input-group">
-          <label for="year">ឆ្នាំសិក្សា</label>
-          <input
-            @change="showResult"
-            type="text"
-            placeholder="បញ្ចូលឆ្នាំសិក្សា (ឧ. ២០២៥ - ២០២៦)"
-            id="year"
-            name="year"
-            v-model="year"
-          />
-        </div>
-        <div class="input-group">
-          <label for="border-type">ប្រភេទស៊ុម </label>
-          <select
-            @change="showResult"
-            name="border-type"
-            id="border-type"
-            v-model="fm"
-          >
-            <option value="" hidden disabled selected>
-              ជ្រើសរើសប្រភេទស៊ុម...
-            </option>
-            <option
-              v-for="frame in frames"
-              :key="frame.id"
-              :value="frame.value"
-            >
-              {{frame.label}}
-            </option>
-          </select>
-        </div>
-        <div class="button-group">
-          <button @click="clearResult" class="btn btn-clear" type="button">
-            សម្អាត
-          </button>
-          <button @click="printResult" class="btn btn-print" type="button">
-            បោះពុម្ព
-          </button>
-        </div>
-      </form>
-      <div v-html="contents" class="cover-container"></div>
-    </div>
-    <script src="script.js"></script>
+    <div id="app"></div>
   </body>
 </html>

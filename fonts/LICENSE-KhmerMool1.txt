@@ -1,0 +1,12 @@
+Khmer Mool1 (fonts/KHMMOOL1.ttf)
+=================================
+
+Copyright (c) Top Rithy, 2003. All rights reserved.
+Version: KhmerMool1:1.00 (1.00 August 2, 2007)
+Designer / Manufacturer: Top Rithy
+Trademark: Khmer Mool1 is a trademark of BITS Solution Pte. Ltd.
+Embedding permission: OS/2 fsType = 8 (Editable embedding allowed)
+
+This font file was already part of the cover-maker repository and is redistributed
+unchanged. Preserve this notice with the font file. Confirm redistribution terms
+with the original rights holder before any commercial use.
