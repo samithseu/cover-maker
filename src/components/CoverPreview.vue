@@ -33,7 +33,7 @@ const statusText = computed(() => {
         return 'កំពុងរៀបចំគម្រប...';
     }
   }
-  return 'បំពេញព័ត៌មានខាងលើ ដើម្បីមើលគម្របជាមុន';
+  return 'បំពេញព័ត៌មាន ដើម្បីមើលគម្របជាមុន';
 });
 </script>
 
@@ -45,6 +45,7 @@ const statusText = computed(() => {
         class="preview-status"
         role="status"
         aria-live="polite"
+        aria-atomic="true"
         data-testid="preview-status"
         :data-status="status"
       >
@@ -54,6 +55,7 @@ const statusText = computed(() => {
         v-if="error"
         class="preview-error"
         role="alert"
+        aria-atomic="true"
         data-testid="preview-error"
         :data-error-code="error.code"
       >

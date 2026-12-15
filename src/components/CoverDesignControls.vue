@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { markRaw, ref, watch } from 'vue';
+import { markRaw, nextTick, ref, watch } from 'vue';
 import { CUSTOM_FRAME_LIMITS, readCustomFrameFile } from '../cover/customFrame';
 import { CUSTOM_FRAME_ID, DEFAULT_FRAME_ID, FRAME_MANIFEST, isFrameId } from '../cover/frames';
 import { PAPER_SIZES, isPaperSize } from '../cover/papers';
@@ -103,6 +103,9 @@ function removeCustomFrame(): void {
   };
   emit('touch', 'frameId');
   emit('touch', 'customFrame');
+  void nextTick(() => {
+    fileInput.value?.focus();
+  });
 }
 
 function touch(field: keyof CoverFormState): void {
@@ -129,6 +132,8 @@ watch(
       <select
         id="paper-size"
         name="paper-size"
+        required
+        aria-required="true"
         :value="model.paperSize"
         :aria-invalid="errors.paperSize ? 'true' : 'false'"
         :aria-describedby="errors.paperSize ? 'paper-size-error' : undefined"
@@ -139,7 +144,13 @@ watch(
           {{ paper.label }} ({{ paper.panelWidthMm }} × {{ paper.panelHeightMm }} mm)
         </option>
       </select>
-      <p v-if="errors.paperSize" id="paper-size-error" class="field-error" role="alert">
+      <p
+        v-if="errors.paperSize"
+        id="paper-size-error"
+        class="field-error"
+        role="alert"
+        aria-atomic="true"
+      >
         {{ errors.paperSize }}
       </p>
     </div>
@@ -155,6 +166,7 @@ watch(
         id="font-size"
         name="font-size"
         type="range"
+        aria-required="true"
         :min="TEXT_STYLE_LIMITS.fontSizeMinPt"
         :max="TEXT_STYLE_LIMITS.fontSizeMaxPt"
         :step="TEXT_STYLE_LIMITS.fontSizeStepPt"
@@ -168,7 +180,13 @@ watch(
         @change="touch('fontSizePt')"
         @blur="touch('fontSizePt')"
       />
-      <p v-if="errors.fontSizePt" id="font-size-error" class="field-error" role="alert">
+      <p
+        v-if="errors.fontSizePt"
+        id="font-size-error"
+        class="field-error"
+        role="alert"
+        aria-atomic="true"
+      >
         {{ errors.fontSizePt }}
       </p>
     </div>
@@ -184,6 +202,7 @@ watch(
         id="text-gap"
         name="text-gap"
         type="range"
+        aria-required="true"
         :min="TEXT_STYLE_LIMITS.textGapMinPt"
         :max="TEXT_STYLE_LIMITS.textGapMaxPt"
         :step="TEXT_STYLE_LIMITS.textGapStepPt"
@@ -195,7 +214,13 @@ watch(
         @change="touch('textGapPt')"
         @blur="touch('textGapPt')"
       />
-      <p v-if="errors.textGapPt" id="text-gap-error" class="field-error" role="alert">
+      <p
+        v-if="errors.textGapPt"
+        id="text-gap-error"
+        class="field-error"
+        role="alert"
+        aria-atomic="true"
+      >
         {{ errors.textGapPt }}
       </p>
     </div>
@@ -207,6 +232,7 @@ watch(
           id="text-color"
           name="text-color"
           type="color"
+          aria-required="true"
           :value="model.textColor"
           :aria-invalid="errors.textColor ? 'true' : 'false'"
           :aria-describedby="
@@ -220,7 +246,13 @@ watch(
           model.textColor
         }}</code>
       </div>
-      <p v-if="errors.textColor" id="text-color-error" class="field-error" role="alert">
+      <p
+        v-if="errors.textColor"
+        id="text-color-error"
+        class="field-error"
+        role="alert"
+        aria-atomic="true"
+      >
         {{ errors.textColor }}
       </p>
     </div>
@@ -230,6 +262,8 @@ watch(
       <select
         id="border-type"
         name="border-type"
+        required
+        aria-required="true"
         :value="model.frameId"
         :aria-invalid="errors.frameId ? 'true' : 'false'"
         :aria-describedby="errors.frameId ? 'border-type-error' : undefined"
@@ -247,12 +281,18 @@ watch(
           {{ model.customFrame ? `ស៊ុមផ្ទាល់ខ្លួន (${model.customFrame.name})` : 'ស៊ុមផ្ទាល់ខ្លួន' }}
         </option>
       </select>
-      <p v-if="errors.frameId" id="border-type-error" class="field-error" role="alert">
+      <p
+        v-if="errors.frameId"
+        id="border-type-error"
+        class="field-error"
+        role="alert"
+        aria-atomic="true"
+      >
         {{ errors.frameId }}
       </p>
     </div>
 
-    <div class="design-field">
+    <div class="design-field" :aria-busy="uploading ? 'true' : 'false'">
       <label for="custom-frame-file">ស៊ុមផ្ទាល់ខ្លួន</label>
       <input
         id="custom-frame-file"
@@ -261,6 +301,7 @@ watch(
         type="file"
         accept="image/png,image/jpeg"
         :disabled="uploading"
+        :aria-busy="uploading ? 'true' : 'false'"
         :aria-invalid="localUploadError || errors.customFrame ? 'true' : 'false'"
         :aria-describedby="
           localUploadError || errors.customFrame
@@ -274,12 +315,15 @@ watch(
         {{ CUSTOM_FRAME_LIMITS.minDimension }}–{{ CUSTOM_FRAME_LIMITS.maxDimension }} ភីកសែល, មិនលើស
         {{ CUSTOM_FRAME_LIMITS.maxPixels / (1024 * 1024) }}MP។ ប្រើប្រាស់តែក្នុងវគ្គនេះប៉ុណ្ណោះ។
       </p>
-      <p v-if="uploading" class="field-hint" role="status" aria-live="polite">កំពុងពិនិត្យរូបភាពស៊ុម...</p>
+      <p v-if="uploading" class="field-hint" role="status" aria-live="polite" aria-atomic="true">
+        កំពុងពិនិត្យរូបភាពស៊ុម...
+      </p>
       <p
         v-if="localUploadError || errors.customFrame"
         id="custom-frame-error"
         class="field-error"
         role="alert"
+        aria-atomic="true"
         data-testid="custom-frame-error"
       >
         {{ localUploadError || errors.customFrame }}

@@ -73,7 +73,7 @@ test.describe('performance budgets', () => {
     });
     const tracker = trackPage(page);
     await gotoApp(page);
-    await expect(page.getByTestId('preview-status')).toHaveText('បំពេញព័ត៌មានខាងលើ ដើម្បីមើលគម្របជាមុន');
+    await expect(page.getByTestId('preview-status')).toHaveText('បំពេញព័ត៌មាន ដើម្បីមើលគម្របជាមុន');
 
     await page.locator('#school').fill('School');
     await page.locator('#grade').focus();

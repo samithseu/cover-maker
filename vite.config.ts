@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 import vue from '@vitejs/plugin-vue';
+import { serviceWorkerPlugin } from './scripts/service-worker';
 
 const CSP = [
   "default-src 'self'",
@@ -173,7 +174,7 @@ export default defineConfig({
     ],
   },
   base: basePath,
-  plugins: lazyPlugins(() => [vue(), productionMetaPlugin()]),
+  plugins: lazyPlugins(() => [vue(), productionMetaPlugin(), serviceWorkerPlugin()]),
   build: {
     target: 'es2022',
     sourcemap: false,

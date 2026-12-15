@@ -30,9 +30,15 @@ function touch(field: keyof CoverFormState): void {
 </script>
 
 <template>
-  <form class="input-form" novalidate @submit.prevent>
+  <form
+    class="input-form"
+    novalidate
+    aria-labelledby="app-title"
+    :aria-busy="exporting ? 'true' : 'false'"
+    @submit.prevent
+  >
     <header class="input-header">
-      <h1>កម្មវិធីធ្វើក្របសៀវភៅសរសេរ</h1>
+      <h1 id="app-title">កម្មវិធីធ្វើក្របសៀវភៅសរសេរ</h1>
       <img
         :src="logoUrl"
         class="header-icon"
@@ -51,6 +57,9 @@ function touch(field: keyof CoverFormState): void {
         id="school"
         name="school"
         type="text"
+        autocomplete="organization"
+        required
+        aria-required="true"
         placeholder="បញ្ចូលឈ្មោះសាលា (ឧ. វិទ្យាល័យកំពង់ស្ពឺ)"
         :value="model.school"
         :aria-invalid="errors.school ? 'true' : 'false'"
@@ -58,7 +67,7 @@ function touch(field: keyof CoverFormState): void {
         @input="updateField('school', inputValue($event))"
         @blur="touch('school')"
       />
-      <p v-if="errors.school" id="school-error" class="field-error" role="alert">
+      <p v-if="errors.school" id="school-error" class="field-error" role="alert" aria-atomic="true">
         {{ errors.school }}
       </p>
     </div>
@@ -69,6 +78,8 @@ function touch(field: keyof CoverFormState): void {
         id="grade"
         name="grade"
         type="text"
+        required
+        aria-required="true"
         placeholder="បញ្ចូលឈ្មោះថ្នាក់ (ឧ. 11J)"
         :value="model.grade"
         :aria-invalid="errors.grade ? 'true' : 'false'"
@@ -76,7 +87,7 @@ function touch(field: keyof CoverFormState): void {
         @input="updateField('grade', inputValue($event))"
         @blur="touch('grade')"
       />
-      <p v-if="errors.grade" id="grade-error" class="field-error" role="alert">
+      <p v-if="errors.grade" id="grade-error" class="field-error" role="alert" aria-atomic="true">
         {{ errors.grade }}
       </p>
     </div>
@@ -86,6 +97,8 @@ function touch(field: keyof CoverFormState): void {
       <textarea
         id="book"
         name="book"
+        required
+        aria-required="true"
         placeholder="បញ្ចូលមុខវិជ្ជា (ឧ. ភាសាខ្មែរ,គណិតវិទ្យា,រូបវិទ្យា)"
         :value="model.subjectsText"
         :aria-invalid="errors.subjects ? 'true' : 'false'"
@@ -93,7 +106,7 @@ function touch(field: keyof CoverFormState): void {
         @input="updateField('subjectsText', inputValue($event))"
         @blur="touch('subjectsText')"
       />
-      <p v-if="errors.subjects" id="book-error" class="field-error" role="alert">
+      <p v-if="errors.subjects" id="book-error" class="field-error" role="alert" aria-atomic="true">
         {{ errors.subjects }}
       </p>
     </div>
@@ -104,6 +117,9 @@ function touch(field: keyof CoverFormState): void {
         id="name"
         name="name"
         type="text"
+        autocomplete="name"
+        required
+        aria-required="true"
         placeholder="បញ្ចូលឈ្មោះផ្ទាល់ខ្លួន (ឧ. សុខ សុវណ្ណ)"
         :value="model.name"
         :aria-invalid="errors.name ? 'true' : 'false'"
@@ -111,7 +127,7 @@ function touch(field: keyof CoverFormState): void {
         @input="updateField('name', inputValue($event))"
         @blur="touch('name')"
       />
-      <p v-if="errors.name" id="name-error" class="field-error" role="alert">
+      <p v-if="errors.name" id="name-error" class="field-error" role="alert" aria-atomic="true">
         {{ errors.name }}
       </p>
     </div>
@@ -122,6 +138,8 @@ function touch(field: keyof CoverFormState): void {
         id="year"
         name="year"
         type="text"
+        required
+        aria-required="true"
         placeholder="បញ្ចូលឆ្នាំសិក្សា (ឧ. ២០២៥ - ២០២៦)"
         :value="model.year"
         :aria-invalid="errors.year ? 'true' : 'false'"
@@ -129,7 +147,7 @@ function touch(field: keyof CoverFormState): void {
         @input="updateField('year', inputValue($event))"
         @blur="touch('year')"
       />
-      <p v-if="errors.year" id="year-error" class="field-error" role="alert">
+      <p v-if="errors.year" id="year-error" class="field-error" role="alert" aria-atomic="true">
         {{ errors.year }}
       </p>
     </div>

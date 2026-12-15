@@ -1,12 +1,40 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import CoverForm from './components/CoverForm.vue';
 import CoverPreview from './components/CoverPreview.vue';
+import { useCoverDraft } from './composables/useCoverDraft';
 import { useCoverEngine } from './composables/useCoverEngine';
+import { loadCoverDraft } from './cover/draftStorage';
 import { emptyFormState, validateCoverForm } from './cover/validation';
 import type { CoverFormState, FieldErrors } from './cover/types';
 
-const formState = reactive<CoverFormState>(emptyFormState());
+const initialDraft = loadCoverDraft();
+const formState = reactive<CoverFormState>(initialDraft ?? emptyFormState());
+const { restored, clearPersistedDraft } = useCoverDraft(formState, {
+  restored: initialDraft !== null,
+});
+const restoreAnnouncement = ref('');
+const RESTORE_ANNOUNCEMENT_TEXT = 'បានស្ដារសេចក្តីព្រាងដែលបានរក្សាទុក';
+
+onMounted(() => {
+  if (restored.value) {
+    restoreAnnouncement.value = RESTORE_ANNOUNCEMENT_TEXT;
+  }
+});
+
+const FIELD_FOCUS_ORDER: ReadonlyArray<{ errorKey: keyof FieldErrors; fieldId: string }> = [
+  { errorKey: 'school', fieldId: 'school' },
+  { errorKey: 'grade', fieldId: 'grade' },
+  { errorKey: 'subjects', fieldId: 'book' },
+  { errorKey: 'name', fieldId: 'name' },
+  { errorKey: 'year', fieldId: 'year' },
+  { errorKey: 'frameId', fieldId: 'border-type' },
+  { errorKey: 'customFrame', fieldId: 'custom-frame-file' },
+  { errorKey: 'paperSize', fieldId: 'paper-size' },
+  { errorKey: 'fontSizePt', fieldId: 'font-size' },
+  { errorKey: 'textGapPt', fieldId: 'text-gap' },
+  { errorKey: 'textColor', fieldId: 'text-color' },
+];
 const touched = reactive<Record<keyof CoverFormState, boolean>>({
   school: false,
   grade: false,
@@ -80,6 +108,7 @@ function handleTouch(field: keyof CoverFormState): void {
 }
 
 function handleClear(): void {
+  clearPersistedDraft();
   Object.assign(formState, emptyFormState());
   for (const key of Object.keys(touched) as Array<keyof CoverFormState>) {
     touched[key] = false;
@@ -88,12 +117,29 @@ function handleClear(): void {
   clearOutput();
 }
 
+async function focusFirstInvalidField(): Promise<void> {
+  await nextTick();
+  const result = validation.value;
+  if (result.ok) {
+    return;
+  }
+  const first = FIELD_FOCUS_ORDER.find(({ errorKey }) => result.errors[errorKey]);
+  if (!first) {
+    return;
+  }
+  const element = document.getElementById(first.fieldId);
+  if (element instanceof HTMLElement) {
+    element.focus();
+  }
+}
+
 async function handleDownload(): Promise<void> {
   submitAttempted.value = true;
   if (!validation.value.ok) {
     for (const key of Object.keys(touched) as Array<keyof CoverFormState>) {
       touched[key] = true;
     }
+    await focusFirstInvalidField();
     return;
   }
   try {
@@ -116,6 +162,15 @@ async function handleDownload(): Promise<void> {
 </script>
 
 <template>
+  <p
+    class="sr-only"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+    data-testid="draft-restore-status"
+  >
+    {{ restoreAnnouncement }}
+  </p>
   <main class="app-shell">
     <div class="controls-pane">
       <CoverForm

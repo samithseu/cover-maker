@@ -486,6 +486,15 @@ test.describe('custom frames', () => {
       expect(body).not.toEqual(samplePrefix);
     }
 
+    await expect
+      .poll(async () => page.evaluate(() => localStorage.getItem('cover-maker:form-draft:v1')))
+      .not.toBeNull();
+    const storedDraft = await page.evaluate(() => JSON.stringify(Object.entries(localStorage)));
+    expect(storedDraft).not.toContain('sample-image.jpg');
+    expect(storedDraft).not.toContain('frame-2.png');
+    expect(storedDraft).not.toContain('customFrame');
+    expect(storedDraft).not.toContain('"frameId":"custom"');
+
     await page.locator('#paper-size').selectOption('a4');
     await setControlValue(page, '#font-size', 26);
     await setControlValue(page, '#text-gap', 6);
@@ -503,6 +512,7 @@ test.describe('custom frames', () => {
     await expect(page.getByTestId('custom-frame-remove')).toHaveCount(0);
     await expect(page.locator('#custom-frame-file')).toHaveValue('');
     expect(await page.getByTestId('cover-preview').count()).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem('cover-maker:form-draft:v1'))).toBeNull();
 
     await page.reload();
     await expect(page.locator('form.input-form')).toBeVisible();

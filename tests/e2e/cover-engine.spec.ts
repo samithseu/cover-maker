@@ -18,7 +18,7 @@ test.describe('cover engine UI', () => {
     const tracker = trackPage(page);
     await gotoApp(page);
 
-    await expect(page.getByTestId('preview-status')).toHaveText('បំពេញព័ត៌មានខាងលើ ដើម្បីមើលគម្របជាមុន');
+    await expect(page.getByTestId('preview-status')).toHaveText('បំពេញព័ត៌មាន ដើម្បីមើលគម្របជាមុន');
     expect(await page.evaluate(() => crossOriginIsolated)).toBe(false);
     expect(tracker.wasmRequests).toHaveLength(0);
 
@@ -97,7 +97,7 @@ test.describe('cover engine UI', () => {
     await expect(page.locator('#text-gap')).toHaveValue('0');
     await expect(page.locator('#text-color')).toHaveValue('#000000');
     expect(await page.getByTestId('cover-preview').count()).toBe(0);
-    await expect(page.getByTestId('preview-status')).toHaveText('បំពេញព័ត៌មានខាងលើ ដើម្បីមើលគម្របជាមុន');
+    await expect(page.getByTestId('preview-status')).toHaveText('បំពេញព័ត៌មាន ដើម្បីមើលគម្របជាមុន');
   });
 
   test('rapid edits settle on the latest input', async ({ page }) => {
@@ -169,6 +169,23 @@ test.describe('cover engine UI', () => {
     await expect(page.getByTestId('download-button')).toBeEnabled();
     const bytes = await downloadPdf(page);
     expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
+  });
+
+  test('shows layout-neutral idle copy with polite status semantics at desktop and mobile widths', async ({
+    page,
+  }) => {
+    for (const viewport of [
+      { width: 1280, height: 800 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await gotoApp(page);
+      const status = page.getByTestId('preview-status');
+      await expect(status).toHaveText('បំពេញព័ត៌មាន ដើម្បីមើលគម្របជាមុន');
+      await expect(status).toHaveAttribute('role', 'status');
+      await expect(status).toHaveAttribute('aria-live', 'polite');
+      await expect(status).toHaveAttribute('aria-atomic', 'true');
+    }
   });
 
   test('serves every request from the project subpath', async ({ page }) => {

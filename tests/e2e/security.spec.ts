@@ -192,6 +192,28 @@ test.describe('security and resilience', () => {
       expect(body).not.toEqual(userPrefix);
     }
 
+    await expect
+      .poll(async () => page.evaluate(() => localStorage.getItem('cover-maker:form-draft:v1')))
+      .not.toBeNull();
+    const storageEntries = await page.evaluate(() => {
+      const entries: Array<[string, string]> = [];
+      for (let index = 0; index < localStorage.length; index += 1) {
+        const key = localStorage.key(index);
+        if (key) {
+          entries.push([key, localStorage.getItem(key) ?? '']);
+        }
+      }
+      return entries;
+    });
+    for (const [key, value] of storageEntries) {
+      expect(key.startsWith('cover-maker:')).toBe(true);
+      expect(value).not.toContain('customFrame');
+      expect(value).not.toContain('__pwned');
+      expect(value).not.toContain('<img src=x');
+      expect(value).not.toContain('"frameId":"custom"');
+      expect(value).not.toContain('sample-image.jpg');
+    }
+
     const bytes = await downloadPdf(page);
     expect(Buffer.from(bytes.subarray(0, 5)).toString()).toBe('%PDF-');
 

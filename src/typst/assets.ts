@@ -3,7 +3,7 @@ import rendererWasmUrl from '@myriaddreamin/typst-ts-renderer/pkg/typst_ts_rende
 import khmerFontUrl from '../../fonts/KHMMOOL1.ttf?url';
 import interRegularUrl from '../../fonts/inter-regular.ttf?url';
 import interBoldUrl from '../../fonts/inter-bold.ttf?url';
-import { FRAME_MAX_BYTES, getFrameAsset } from '../cover/frames';
+import { FRAME_MANIFEST, FRAME_MAX_BYTES, getFrameAsset } from '../cover/frames';
 import type { FrameId } from '../cover/types';
 
 export const ASSET_CACHE_NAME = 'cover-maker-typst-v1';
@@ -32,13 +32,51 @@ function getCacheStorage(): CacheStorage | undefined {
   return maybeCaches;
 }
 
+function getCurrentAssetUrls(): Set<string> {
+  return new Set([
+    resolveAssetUrl(compilerWasmUrl),
+    resolveAssetUrl(rendererWasmUrl),
+    resolveAssetUrl(khmerFontUrl),
+    resolveAssetUrl(interRegularUrl),
+    resolveAssetUrl(interBoldUrl),
+    ...FRAME_MANIFEST.map((entry) => resolveAssetUrl(entry.url)),
+  ]);
+}
+
+async function pruneStaleEntries(cache: Cache): Promise<void> {
+  if (typeof cache.keys !== 'function') {
+    return;
+  }
+  try {
+    const allowlist = getCurrentAssetUrls();
+    const requests = await cache.keys();
+    await Promise.all(
+      requests.map(async (request) => {
+        const url = typeof request === 'string' ? request : request.url;
+        if (allowlist.has(url) || !isSameOrigin(url)) {
+          return;
+        }
+        try {
+          await cache.delete(url);
+        } catch {
+          // Individual entry deletion failures are non-fatal.
+        }
+      }),
+    );
+  } catch {
+    // Cache pruning is best-effort and must never block asset loading.
+  }
+}
+
 async function openCache(): Promise<Cache | undefined> {
   const cacheStorage = getCacheStorage();
   if (!cacheStorage) {
     return undefined;
   }
   try {
-    return await cacheStorage.open(ASSET_CACHE_NAME);
+    const cache = await cacheStorage.open(ASSET_CACHE_NAME);
+    await pruneStaleEntries(cache);
+    return cache;
   } catch {
     return undefined;
   }

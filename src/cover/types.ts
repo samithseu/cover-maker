@@ -40,6 +40,24 @@ export interface CoverFormState {
   textColor: string;
 }
 
+/**
+ * Version 1 localStorage draft contract. Custom frames are session-only, so no
+ * custom frame bytes, filenames, or custom frame choice are persisted.
+ */
+export interface PersistedCoverDraftV1 {
+  version: 1;
+  school: string;
+  grade: string;
+  subjectsText: string;
+  name: string;
+  year: string;
+  frameId: FrameId;
+  paperSize: PaperSizeId;
+  fontSizePt: number;
+  textGapPt: number;
+  textColor: string;
+}
+
 export interface CoverInput {
   school: string;
   grade: string;

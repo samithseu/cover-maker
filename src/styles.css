@@ -141,6 +141,19 @@ video {
   font-size: 1.5rem;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Desktop workspace: independent scrolling controls and always-visible preview. */
 .app-shell {
   width: 100%;
@@ -242,6 +255,7 @@ video {
 .input-group textarea,
 .input-group select {
   width: 100%;
+  min-height: 44px;
   font-size: 1.15rem;
   outline: none;
   border: 1px solid var(--border);
@@ -256,6 +270,10 @@ video {
 .input-group select:focus-visible,
 .design-controls input:focus-visible,
 .design-controls select:focus-visible,
+.design-controls input[type='file']:focus-visible,
+.design-controls input[type='color']:focus-visible,
+.design-controls input[type='range']:focus-visible,
+button:focus-visible,
 .btn:focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
@@ -324,6 +342,7 @@ video {
   width: 100%;
   max-width: 100%;
   min-width: 0;
+  min-height: 44px;
   font-size: 1.05rem;
   outline: none;
   border: 1px solid var(--border);
@@ -373,6 +392,7 @@ video {
 .design-field input[type='range'] {
   width: 100%;
   min-width: 0;
+  min-height: 44px;
   accent-color: var(--focus);
   cursor: pointer;
 }
@@ -385,7 +405,8 @@ video {
 
 .design-field input[type='color'] {
   width: 3.5rem;
-  height: 2.5rem;
+  height: 2.75rem;
+  min-height: 44px;
   padding: 0.15rem;
   border: 1px solid var(--border);
   border-radius: 0.5em;
@@ -416,6 +437,10 @@ video {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   border: none;
   color: var(--primary-ink);
   background-color: var(--neutral);
@@ -539,6 +564,14 @@ video {
 }
 
 @media (max-width: 959px) {
+  html {
+    scroll-padding-top: calc(min(38dvh, 22rem) + 0.75rem);
+  }
+
+  body {
+    scroll-padding-top: calc(min(38dvh, 22rem) + 0.75rem);
+  }
+
   .app-shell {
     height: auto;
     min-height: 100dvh;
@@ -655,7 +688,8 @@ video {
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
-  .btn-secondary {
+  .btn-secondary,
+  .design-field input[type='file']::file-selector-button {
     transition: none;
   }
 }

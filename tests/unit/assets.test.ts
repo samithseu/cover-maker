@@ -4,6 +4,7 @@ interface MockCache {
   match: ReturnType<typeof vi.fn>;
   put: ReturnType<typeof vi.fn>;
   delete: ReturnType<typeof vi.fn>;
+  keys: ReturnType<typeof vi.fn>;
 }
 
 function createCacheStorage() {
@@ -14,6 +15,7 @@ function createCacheStorage() {
       entries.set(request, response.clone());
     }),
     delete: vi.fn(async (request: string) => entries.delete(request)),
+    keys: vi.fn(async () => [...entries.keys()].map((url) => ({ url }) as Request)),
   };
   const deletedCaches: string[] = [];
   const storage = {
@@ -156,5 +158,52 @@ describe('asset loader and Cache Storage', () => {
     await expect(loadFrameBuffer('frame-2')).rejects.toThrow('HTTP 503');
     await expect(loadFrameBuffer('frame-2')).rejects.toThrow('Asset too large');
     expect(cache.put).not.toHaveBeenCalled();
+  });
+
+  it('prunes stale entries on cache open while retaining current assets and unrelated caches', async () => {
+    const { cache, deletedCaches, entries, storage } = createCacheStorage();
+    const fetchMock = jsonResponseForFetch();
+    vi.stubGlobal('caches', storage);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const staleUrl = 'https://app.local/cover-maker/assets/old-font-aaaaaaaa.ttf';
+    entries.set(staleUrl, new Response(new Uint8Array([7, 7])));
+    const { loadFontBuffers } = await import('../../src/typst/assets');
+    const buffers = await loadFontBuffers();
+    expect(buffers).toHaveLength(3);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(entries.has(staleUrl)).toBe(false);
+    expect(cache.delete).toHaveBeenCalledWith(staleUrl);
+    expect(entries.size).toBe(3);
+    for (const url of entries.keys()) {
+      expect(url).not.toBe(staleUrl);
+    }
+    expect(deletedCaches).toEqual(['cover-maker-typst-v0']);
+    expect(storage.delete).not.toHaveBeenCalledWith('unrelated');
+
+    // A fresh module instance sees the current cached URLs as allowlisted cache hits.
+    vi.resetModules();
+    const reloaded = await import('../../src/typst/assets');
+    const cached = await reloaded.loadFontBuffers();
+    expect(cached).toHaveLength(3);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(entries.size).toBe(3);
+  });
+
+  it('tolerates cache.keys failures and missing keys implementations', async () => {
+    const failing = createCacheStorage();
+    failing.cache.keys.mockRejectedValueOnce(new Error('keys failed'));
+    vi.stubGlobal('caches', failing.storage);
+    vi.stubGlobal('fetch', jsonResponseForFetch());
+    const first = await import('../../src/typst/assets');
+    await expect(first.loadFontBuffers()).resolves.toHaveLength(3);
+
+    vi.resetModules();
+    const missingKeys = createCacheStorage();
+    missingKeys.cache.keys = undefined as unknown as ReturnType<typeof vi.fn>;
+    vi.stubGlobal('caches', missingKeys.storage);
+    vi.stubGlobal('fetch', jsonResponseForFetch());
+    const second = await import('../../src/typst/assets');
+    await expect(second.loadFontBuffers()).resolves.toHaveLength(3);
   });
 });

@@ -520,6 +520,48 @@ if (!existsSync(sitemapPath)) {
   }
 }
 
+// 6b. Build-generated service worker contract and size budget.
+const serviceWorkerPath = path.join(distDir, 'sw.js');
+let serviceWorkerGzipBytes = 0;
+if (!existsSync(serviceWorkerPath)) {
+  fail('Missing dist/sw.js');
+} else {
+  const serviceWorker = await readFile(serviceWorkerPath, 'utf8');
+  if (serviceWorker.trim().length === 0) {
+    fail('dist/sw.js is empty');
+  }
+  serviceWorkerGzipBytes = gzipSize(Buffer.from(serviceWorker, 'utf8'));
+  const serviceWorkerBudget = 8 * 1024;
+  if (serviceWorkerGzipBytes > serviceWorkerBudget) {
+    fail(
+      `Service worker gzip size ${serviceWorkerGzipBytes} bytes exceeds budget ${serviceWorkerBudget} bytes`,
+    );
+  }
+  if (/\bimportScripts\s*\(/.test(serviceWorker) || /(?:^|\n)\s*import\s/.test(serviceWorker)) {
+    fail('dist/sw.js must be a standalone classic script without imports');
+  }
+  if (/\beval\s*\(|\bnew\s+Function\s*\(/.test(serviceWorker)) {
+    fail('dist/sw.js contains forbidden eval/Function usage');
+  }
+  if (/<script\b|<html\b/i.test(serviceWorker)) {
+    fail('dist/sw.js contains inline HTML/script markup');
+  }
+  if (/https?:\/\//i.test(serviceWorker)) {
+    fail('dist/sw.js contains an external URL');
+  }
+  if (/\.(?:wasm|ttf)\b/i.test(serviceWorker)) {
+    fail('dist/sw.js must not precache or intercept heavy WASM/font assets');
+  }
+  if (!/cover-maker-shell-[a-z0-9]{6,}/.test(serviceWorker)) {
+    fail('dist/sw.js is missing the build-scoped cover-maker-shell cache marker');
+  }
+  for (const required of ['skipWaiting', 'clients.claim', 'no-store', 'no-cache']) {
+    if (!serviceWorker.includes(required)) {
+      fail(`dist/sw.js is missing required strategy marker: ${required}`);
+    }
+  }
+}
+
 // 7. Initial JS + CSS gzip budget and lazy chunk budgets.
 const entryScripts = [
   ...indexHtml.matchAll(/<script\b[^>]*\btype="module"[^>]*\bsrc="([^"]+)"[^>]*>/g),
@@ -669,5 +711,6 @@ if (errors.length > 0) {
 console.log(
   `dist checks passed: initial JS+CSS ${(initialGzipBytes / 1024).toFixed(2)} KB gzip ` +
     `(budget ${(budgetBytes / 1024).toFixed(0)} KB), ` +
+    `service worker ${(serviceWorkerGzipBytes / 1024).toFixed(2)} KB gzip (budget 8 KB), ` +
     `${wasmFiles.length} separate WASM assets, strict CSP, metadata/SEO, no external HTML/CSS assets.`,
 );
